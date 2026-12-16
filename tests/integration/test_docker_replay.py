@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from distill.replay import replay
+from distill.runner import run_experiment
 
 
 def docker_available() -> bool:
@@ -62,6 +63,51 @@ class DockerReplayIntegrationTests(unittest.TestCase):
         self.assertTrue(result.timed_out)
         self.assertFalse(result.passed)
         self.assertTrue(result.cleanup_succeeded, result.error)
+
+    def test_new_experiment_starts_without_previous_container_files(self) -> None:
+        first = self.run_history("touch /tmp/distill-reset-sentinel\n", "test -f /tmp/distill-reset-sentinel")
+        self.assertTrue(first.passed, first.error)
+        second = self.run_history("true\n", "test ! -e /tmp/distill-reset-sentinel")
+        self.assertTrue(second.passed, second.error)
+
+    def test_exact_offline_result_is_reused_without_second_replay(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        options = {
+            "history": "touch /tmp/distill-cache-sentinel\n",
+            "verification_command": "test -f /tmp/distill-cache-sentinel",
+            "timeout_seconds": 30,
+            "network_enabled": False,
+            "image": "debian:bookworm-slim",
+            "log_dir": Path(directory.name) / "logs",
+            "cache_path": Path(directory.name) / ".distill" / "cache.sqlite3",
+        }
+        first = run_experiment(**options)
+        second = run_experiment(**options)
+        self.assertTrue(first.passed, first.error)
+        self.assertFalse(first.cache_hit)
+        self.assertTrue(second.passed, second.error)
+        self.assertTrue(second.cache_hit)
+
+    def test_verified_offline_oracle_failure_is_reused_as_failure(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        options = {
+            "history": "true\n",
+            "verification_command": "false",
+            "timeout_seconds": 30,
+            "network_enabled": False,
+            "image": "debian:bookworm-slim",
+            "log_dir": Path(directory.name) / "logs",
+            "cache_path": Path(directory.name) / ".distill" / "cache.sqlite3",
+        }
+        first = run_experiment(**options)
+        second = run_experiment(**options)
+        self.assertFalse(first.passed)
+        self.assertEqual(first.exit_code, 1)
+        self.assertFalse(second.passed)
+        self.assertTrue(second.cache_hit)
+        self.assertEqual(second.exit_code, 1)
 
 
 if __name__ == "__main__":

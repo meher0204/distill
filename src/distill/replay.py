@@ -15,6 +15,11 @@ from pathlib import Path
 DEFAULT_IMAGE = "debian:bookworm-slim"
 DEFAULT_MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 DEFAULT_MAX_LOG_BYTES = 12 * 1024 * 1024
+DEFAULT_MEMORY_LIMIT = "1g"
+DEFAULT_CPU_LIMIT = "2"
+DEFAULT_PIDS_LIMIT = 256
+DEFAULT_WORKING_DIRECTORY = "/tmp"
+DEFAULT_CONTAINER_ENVIRONMENT = (("HOME", "/tmp"),)
 CLEANUP_GRACE_SECONDS = 10
 LOG_FOOTER_RESERVE = 2048
 
@@ -29,6 +34,11 @@ class ReplayResult:
     output_limited: bool = False
     cleanup_succeeded: bool = False
     error: str | None = None
+    verified: bool = False
+    cache_hit: bool = False
+    cache_message: str | None = None
+    image_id: str | None = None
+    config_fingerprint: str | None = None
 
 
 class ReplayError(RuntimeError):
@@ -99,6 +109,29 @@ def _run_docker(arguments: list[str], *, timeout: float) -> subprocess.Completed
         check=False,
         start_new_session=True,
     )
+
+
+def _container_ownership(container_name: str, experiment_id: str) -> str:
+    """Return owned, missing, other, or unknown after checking the experiment label."""
+    try:
+        inspected = _run_docker(
+            [
+                "docker",
+                "inspect",
+                "--format",
+                '{{ index .Config.Labels "com.distill.experiment" }}',
+                container_name,
+            ],
+            timeout=CLEANUP_GRACE_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    if inspected.returncode == 0:
+        return "owned" if inspected.stdout.strip() == experiment_id else "other"
+    detail = f"{inspected.stdout}\n{inspected.stderr}".lower()
+    if "no such object" in detail or "no such container" in detail:
+        return "missing"
+    return "unknown"
 
 
 def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
@@ -193,6 +226,9 @@ def replay(
     max_output_bytes: int = DEFAULT_MAX_OUTPUT_BYTES,
     max_log_bytes: int = DEFAULT_MAX_LOG_BYTES,
     container_user: str = "65534:65534",
+    image_display: str | None = None,
+    platform: str | None = None,
+    cache_message: str | None = None,
 ) -> ReplayResult:
     experiment_id = uuid.uuid4().hex
     container_name = f"distill-{experiment_id[:12]}"
@@ -204,12 +240,15 @@ def replay(
         [
             f"Experiment: {experiment_id}",
             f"Started (UTC): {datetime.now(timezone.utc).isoformat()}",
-            f"Image: {image}",
+            f"Image: {image_display or image}",
+            f"Resolved image: {image}",
+            f"Platform: {platform or 'Docker default'}",
             f"Network: {network}",
             f"Timeout seconds: {timeout_seconds}",
             f"Max output bytes: {max_output_bytes}",
             f"Max log bytes: {max_log_bytes}",
             f"Container user: {container_user}",
+            f"Cache: {cache_message or 'not used'}",
             "History:",
             history.rstrip("\n"),
             "Verification command:",
@@ -228,13 +267,14 @@ def replay(
     output_limited = False
     exit_code: int | None = None
     oracle_completed = False
-    container_may_exist = False
+    container_creation_attempted = False
+    container_created = False
     error: str | None = None
     cleanup_succeeded = False
     footer = ""
 
     try:
-        container_may_exist = True
+        container_creation_attempted = True
         create_result = _run_docker(
             [
                 "docker",
@@ -243,14 +283,17 @@ def replay(
                 "--rm",
                 "--name",
                 container_name,
+                "--label",
+                f"com.distill.experiment={experiment_id}",
+                *( ["--platform", platform] if platform else [] ),
                 "--network",
                 network,
                 "--memory",
-                "1g",
+                DEFAULT_MEMORY_LIMIT,
                 "--cpus",
-                "2",
+                DEFAULT_CPU_LIMIT,
                 "--pids-limit",
-                "256",
+                str(DEFAULT_PIDS_LIMIT),
                 "--security-opt",
                 "no-new-privileges",
                 "--cap-drop",
@@ -272,7 +315,7 @@ def replay(
                 "--user",
                 container_user,
                 "--workdir",
-                "/tmp",
+                DEFAULT_WORKING_DIRECTORY,
                 "--env",
                 "HOME=/tmp",
                 image,
@@ -284,6 +327,7 @@ def replay(
         if create_result.returncode != 0:
             error = f"Docker could not start the experiment container: {create_result.stderr.strip()[:512]}"
         else:
+            container_created = True
             verification = shlex.quote(verification_command)
             script = (
                 "\\builtin set +e\n"
@@ -351,7 +395,7 @@ def replay(
     except ReplayError as log_error:
         error = str(log_error)
     finally:
-        if container_may_exist:
+        if container_created:
             try:
                 cleanup = _run_docker(
                     ["docker", "rm", "--force", container_name],
@@ -364,6 +408,30 @@ def replay(
                     error = f"{error}; {cleanup_message}" if error else cleanup_message
             except (OSError, subprocess.TimeoutExpired) as cleanup_error:
                 cleanup_message = f"Container cleanup failed or was unconfirmed: {cleanup_error}"
+                error = f"{error}; {cleanup_message}" if error else cleanup_message
+        elif container_creation_attempted:
+            ownership = _container_ownership(container_name, experiment_id)
+            if ownership == "owned":
+                try:
+                    cleanup = _run_docker(
+                        ["docker", "rm", "--force", container_name],
+                        timeout=CLEANUP_GRACE_SECONDS,
+                    )
+                    cleanup_succeeded = cleanup.returncode == 0
+                    if not cleanup_succeeded:
+                        detail = (cleanup.stderr.strip() or cleanup.stdout.strip() or f"exit code {cleanup.returncode}")[:512]
+                        cleanup_message = f"Container cleanup failed or was unconfirmed: {detail}"
+                        error = f"{error}; {cleanup_message}" if error else cleanup_message
+                except (OSError, subprocess.TimeoutExpired) as cleanup_error:
+                    cleanup_message = f"Container cleanup failed or was unconfirmed: {cleanup_error}"
+                    error = f"{error}; {cleanup_message}" if error else cleanup_message
+            elif ownership == "missing":
+                cleanup_succeeded = True
+            elif ownership == "other":
+                cleanup_message = "Generated container name belongs to another resource; it was left untouched."
+                error = f"{error}; {cleanup_message}" if error else cleanup_message
+            else:
+                cleanup_message = "Container ownership could not be confirmed; cleanup was not attempted."
                 error = f"{error}; {cleanup_message}" if error else cleanup_message
 
     duration = time.monotonic() - start_time
@@ -400,4 +468,7 @@ def replay(
         output_limited,
         cleanup_succeeded,
         error,
+        verified=oracle_completed,
+        image_id=image,
+        cache_message=cache_message,
     )

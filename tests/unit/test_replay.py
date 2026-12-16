@@ -68,6 +68,22 @@ class ReplayTests(unittest.TestCase):
         self.assertIn("image unavailable", result.error)
         streaming.assert_not_called()
 
+    def test_name_collision_does_not_remove_unowned_container(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "distill.replay._run_docker",
+            side_effect=[
+                self.docker_result(125, "name is already in use"),
+                self.docker_result(0, "some-other-experiment\n"),
+            ],
+        ) as docker, patch("distill.replay._run_docker_streaming") as streaming:
+            result = self.make_replay(directory)
+        self.assertFalse(result.passed)
+        self.assertFalse(result.cleanup_succeeded)
+        self.assertIn("left untouched", result.error)
+        self.assertEqual(docker.call_count, 2)
+        self.assertEqual(docker.call_args_list[1].args[0][1], "inspect")
+        streaming.assert_not_called()
+
     def test_cleanup_failure_cannot_return_pass_and_is_logged(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch(
             "distill.replay._run_docker", side_effect=[self.docker_result(), self.docker_result(1, "daemon unavailable")]
@@ -141,6 +157,21 @@ class ReplayTests(unittest.TestCase):
         self.assertNotIn("--mount", args)
         self.assertNotIn("-v", args)
         self.assertIn("none", args)
+
+    def test_each_replay_gets_a_unique_container(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "distill.replay._run_docker",
+            side_effect=[self.docker_result(), self.docker_result(), self.docker_result(), self.docker_result()],
+        ) as docker, patch("distill.replay._run_docker_streaming", side_effect=self._successful_runner):
+            self.make_replay(directory)
+            self.make_replay(directory)
+        first_run = docker.call_args_list[0].args[0]
+        second_run = docker.call_args_list[2].args[0]
+        first_name = first_run[first_run.index("--name") + 1]
+        second_name = second_run[second_run.index("--name") + 1]
+        self.assertNotEqual(first_name, second_name)
+        self.assertIn("--label", first_run)
+        self.assertIn("com.distill.experiment=", first_run[first_run.index("--label") + 1])
 
 
 if __name__ == "__main__":
