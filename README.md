@@ -1,2 +1,100 @@
-# distill
-A tool that reduces shell command histories into minimal, reproducible build instructions.
+# Distill
+
+Distill is an experimental tool for reducing shell command histories into smaller, reproducible build instructions. Its planned reducer will test command sequences against a verification command supplied by the user.
+
+## Week 1: Docker replay prototype
+
+The first prototype runs a plain-text command file and a verification command inside a fresh, disposable Docker container. It does not reduce the history yet. The verification command is the experiment's oracle: an exit code of `0` means the replay passed. The oracle runs in a clean privileged-mode Bash child, which ignores imported functions, startup files, traps, and shell options while inheriting the replay's current directory and exported variables.
+
+### Requirements
+
+- Python 3.10 or newer
+- Docker installed and running
+- A Debian or Ubuntu Docker image (the default is `debian:bookworm-slim`)
+
+### Install
+
+From the repository root, create and activate a virtual environment, then install Distill:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+```
+
+### Try a replay
+
+Create a command file with one Bash command per line. For example, `history.txt`:
+
+```text
+mkdir -p /tmp/example
+printf 'hello\n' > /tmp/example/message.txt
+```
+
+Run a verification command that checks the result:
+
+```sh
+distill replay --history history.txt --verify 'test "$(cat /tmp/example/message.txt)" = hello'
+```
+
+Distill displays the image, network setting, command count, and verification command, then asks you to type `RUN` before it starts Docker. In automated use, pass `--yes` to provide explicit confirmation:
+
+```sh
+distill replay --history history.txt --verify "test -f /tmp/example/message.txt" --yes
+```
+
+Each replay creates a new container and removes it when finished. Cleanup has a separate 10-second grace period; a failed or unconfirmed removal makes the replay fail. The overall timeout applies to image startup and replay. After a timeout, Distill stops the Docker client process group and requests forced container removal.
+
+Container output streams into the experiment log instead of being buffered in host memory. By default, combined output is limited to 10 MiB and the complete log to 12 MiB. Change these limits with `--max-output-bytes` and `--max-log-bytes`:
+
+```sh
+distill replay --history history.txt --verify "make test" --max-output-bytes 2097152 --max-log-bytes 4194304
+```
+
+The default container user is non-root (`65534:65534`) and all Linux capabilities are dropped. Use `--container-user 0:0` for histories that install system packages; this restores a limited capability set needed by common package operations. The container remains unprivileged and has no host mounts.
+
+The default Debian image can also be changed to an Ubuntu image, for example:
+
+```sh
+distill replay --history history.txt --verify "test -f /tmp/example/message.txt" --image ubuntu:24.04
+```
+
+The default experiment timeout is 300 seconds. Set it with `--timeout` (seconds). Network access is enabled by default for package installation and can be disabled with `--network disabled`:
+
+```sh
+distill replay --history history.txt --verify "make test" --timeout 600 --network disabled
+```
+
+Logs are saved under `.distill/logs/` in the current directory. They include the command history, verification command, container settings, combined output, and final result. Treat logs as sensitive if your commands or their output contain secrets.
+
+### Safety and current limits
+
+- Experiment commands run inside Docker, never directly on the host. Distill does not use privileged containers, host directory mounts, or the Docker socket.
+- The container has memory, CPU, and process-count limits, drops Linux capabilities, and defaults to a non-root user. The optional root container user retains only a small capability allowlist for package installation.
+- Container output is streamed to a size-limited log. Reaching either configured limit stops the experiment and reports failure.
+- Cleanup is bounded by a 10-second grace period. Distill reports failure if Docker does not confirm container removal.
+- Network access is enabled by default and is configurable with `--network enabled|disabled`. Enabled network access means commands can contact external services; those services and package sources can change between runs.
+- Docker reduces host exposure but should not be treated as a perfect security boundary. Use only histories you are willing to execute in an isolated container.
+- Input is plain text with one command per line. Bash multiline constructs are not supported as history entries.
+- History runs in one Bash session. The oracle runs in a clean child Bash process and inherits the current directory and exported variables; shell functions, aliases, and other shell-local state do not carry over.
+- This prototype runs a history once. It does not implement command reduction (`ddmin`), caching, snapshots, `strace` dependency detection, or generated scripts and Dockerfiles.
+
+### Tests
+
+Run ordinary unit tests without Docker:
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests/unit -v
+```
+
+Run Docker integration tests separately (Docker Engine must be available):
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests/integration -v
+```
+
+Run the full suite, including the Docker tests when available:
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests -v
+```
