@@ -95,7 +95,17 @@ Docker image commit was evaluated as a feasibility spike only. Its integration t
 - Docker reduces host exposure but should not be treated as a perfect security boundary. Use only histories you are willing to execute in an isolated container.
 - Input is plain text with one command per line. Bash multiline constructs are not supported as history entries.
 - History runs in one Bash session. The oracle runs in a clean child Bash process and inherits the current directory and exported variables; shell functions, aliases, and other shell-local state do not carry over.
-- This version does not implement command reduction (`ddmin`), container snapshot reuse, `strace` dependency detection, or generated scripts and Dockerfiles.
+- `distill minimize` reduces a history with delta debugging. Container snapshot reuse, `strace` dependency detection, and generated scripts and Dockerfiles remain out of scope.
+
+### Minimize a history
+
+`distill minimize` first replays the complete original history in a fresh Docker container with the cache disabled. It proceeds only when the oracle passes and cleanup is confirmed. Candidate histories use the Week 2 exact-result cache when eligible; network-enabled runs bypass that cache. The default limit is 1,000 candidate checks, in addition to the mandatory baseline.
+
+```sh
+distill minimize --history history.txt --verify "make test" --output reduced-history.txt
+```
+
+Execution requires the same explicit `--yes` confirmation or interactive `RUN` confirmation as replay. The command publishes output only after the reducer completes its final single-command deletion sweep and establishes 1-minimality. It refuses to overwrite the input or an existing destination. Histories must contain one complete command per physical line; detected here-documents, line continuations, and other unsupported multiline forms are rejected. This is a conservative line-based reducer, not a general Bash parser. Adjust the candidate bound with `--max-experiments N`.
 
 ### Tests
 
