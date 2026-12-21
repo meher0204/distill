@@ -329,10 +329,11 @@ def replay(
         else:
             container_created = True
             verification = shlex.quote(verification_command)
+            execution_history = history.replace("\r\n", "\n")
             script = (
                 "\\builtin set +e\n"
-                + history
-                + ("\n" if not history.endswith("\n") else "")
+                + execution_history
+                + ("\n" if not execution_history.endswith("\n") else "")
                 + "\\builtin trap - EXIT ERR DEBUG RETURN\n"
                 + "\\builtin set +e\n"
                 + f"if /usr/bin/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS /bin/bash --noprofile --norc -p -c {verification}; then\n"

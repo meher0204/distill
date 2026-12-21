@@ -1,6 +1,6 @@
 # Distill
 
-Distill is an experimental tool for reducing shell command histories into smaller, reproducible build instructions. Its planned reducer will test command sequences against a verification command supplied by the user.
+Distill is an experimental tool for reducing Bash command histories into smaller sequences that still pass a verification command supplied by the user. Replay and candidate verification run in isolated Docker containers.
 
 ## Docker replay prototype and Week 2 cache
 
@@ -99,13 +99,28 @@ Docker image commit was evaluated as a feasibility spike only. Its integration t
 
 ### Minimize a history
 
-`distill minimize` first replays the complete original history in a fresh Docker container with the cache disabled. It proceeds only when the oracle passes and cleanup is confirmed. Candidate histories use the Week 2 exact-result cache when eligible; network-enabled runs bypass that cache. The default limit is 1,000 candidate checks, in addition to the mandatory baseline.
+`distill minimize` first replays the complete original history in a fresh Docker container with the cache disabled. It proceeds only when the supplied oracle passes and container cleanup is confirmed. Every candidate is run or retrieved through the existing Docker experiment runner and is classified using the oracle's exit code and cleanup/verification status. Eligible offline candidates can use the exact-result cache; network-enabled candidates bypass it. The default limit is 1,000 candidate runner calls, including cache hits and excluding the mandatory fresh baseline.
 
 ```sh
 distill minimize --history history.txt --verify "make test" --output reduced-history.txt
 ```
 
-Execution requires the same explicit `--yes` confirmation or interactive `RUN` confirmation as replay. The command publishes output only after the reducer completes its final single-command deletion sweep and establishes 1-minimality. It refuses to overwrite the input or an existing destination. Histories must contain one complete command per physical line; detected here-documents, line continuations, and other unsupported multiline forms are rejected. This is a conservative line-based reducer, not a general Bash parser. Adjust the candidate bound with `--max-experiments N`.
+Execution requires the same explicit `--yes` confirmation or interactive `RUN` confirmation as replay. The command publishes output only after reduction completes and the final single-record deletion sweep establishes 1-minimality. It refuses to overwrite the input or an existing destination. A result is 1-minimal when removing any one retained command record fails the oracle; this does not prove that the history is globally shortest.
+
+#### Shell-state dependency groups
+
+Before reduction, Distill performs bounded, static analysis of the original history. It recognizes common simple forms of:
+
+- `cd`, `pushd`, and `popd`, including relative directory changes and tracked `PWD`/`OLDPWD` use.
+- Simple variable assignments, `export`, `unset`, and visible `$NAME` or `${NAME...}` references.
+- `HOME` for bare `cd` and `CDPATH` for relative or potentially relative `cd` targets.
+- Conventional virtual-environment activation paths such as `source .venv/bin/activate`, their tracked environment variables, related `python`/`pip` commands, and `deactivate`.
+
+Records connected by these recognized dependencies are merged into deterministic reduction groups. During the main delta-debugging stage, a group is removed as a whole, so for example a recognized directory change and a later relative-path command are not initially tested as separate removals. Records with no recognized dependency remain individual reduction units. The final sweep then tests each retained command record individually, including records that belonged to a group. If an individual deletion still passes, Distill removes it and restarts the sweep. This allows safe simplification inside groups and is required before claiming 1-minimality.
+
+The analyzer is deliberately bounded and is not a general Bash parser. It is static: it never executes history commands, expands variables, or reads sourced files. History and oracle commands execute only inside Docker, never on the host. Ambiguous or unsupported constructs (for example arbitrary sourced scripts, `eval`, unsupported directory-stack options, compound syntax, and special parameter references such as `$?`) are marked opaque because the analyzer cannot safely determine all of their effects. Opaque does not mean fully analyzed, and unknown effects are not inferred; marking a record opaque also does not discard dependencies the analyzer explicitly recognizes. For example, a dynamic `cd` target can remain opaque while its visible variable references, relevant `HOME` or `CDPATH` state, and directory context are still linked. Opaque records still go through ordinary candidate verification and may be removed if the oracle passes. Multiline shell syntax is unsupported: histories must contain one complete command per physical line, and detected here-documents, continuations, and other unsupported multiline forms are rejected.
+
+Dependency grouping is a search aid, not proof that the analyzer understands every shell effect. Distill relies on verification being deterministic for a fixed candidate and experiment configuration. Network services, time, randomness, and other external inputs can make outcomes vary; in that case a 1-minimality result may not be reproducible. The final claim is based on completed verified outcomes (including eligible exact cache results), not on a proof that every possible execution behaves identically.
 
 ### Tests
 
