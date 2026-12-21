@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from distill.minimize import (
     CandidateOutcome,
     HistoryFormatError,
     MinimizationStatus,
     UnsupportedHistoryError,
+    _build_reduction_units,
     classify_candidate,
     ddmin,
     parse_history_records,
@@ -234,6 +237,141 @@ class DdminTests(unittest.TestCase):
         result, _ = self.run_reduction(history, passes)
         self.assertTrue(result.is_1_minimal)
         self.assertEqual(result.history, "setup\nuse\n")
+
+    def test_shell_state_group_is_removed_as_a_unit_during_main_reduction(self) -> None:
+        history = "cd project\npython build.py\nnoise\n"
+        tested: list[str] = []
+
+        def test_candidate(candidate: str) -> ReplayResult:
+            tested.append(candidate)
+            return replay_result(
+                passed="cd project\n" in candidate and "python build.py\n" in candidate
+            )
+
+        result = ddmin(history, replay_result(passed=True), test_candidate, max_experiments=20)
+        self.assertTrue(result.is_1_minimal)
+        self.assertEqual(result.history, "cd project\npython build.py\n")
+        self.assertIn("noise\n", tested)
+        self.assertNotIn("cd project\nnoise\n", tested)
+        self.assertNotIn("python build.py\nnoise\n", tested)
+
+    def test_independent_records_remain_individually_reducible(self) -> None:
+        result, tested = self.run_reduction(
+            "alpha\nbeta\n",
+            lambda candidate: candidate == "alpha\n",
+        )
+        self.assertTrue(result.is_1_minimal)
+        self.assertEqual(result.history, "alpha\n")
+        self.assertIn("alpha\n", tested)
+
+    def test_overlapping_dependency_groups_merge_into_one_reduction_unit(self) -> None:
+        units = _build_reduction_units(
+            [0, 1, 2, 3],
+            ((0, 1), (1, 2)),
+        )
+        self.assertEqual(units, ((0, 1, 2), (3,)))
+
+        synthetic_analysis = SimpleNamespace(
+            groups=(
+                SimpleNamespace(record_indices=(0, 1)),
+                SimpleNamespace(record_indices=(1, 2)),
+            )
+        )
+        tested: list[str] = []
+
+        def test_candidate(candidate: str) -> ReplayResult:
+            tested.append(candidate)
+            return replay_result(passed=all(f"{letter}\n" in candidate for letter in "ABC"))
+
+        with patch("distill.minimize.analyze_shell_state", return_value=synthetic_analysis):
+            result = ddmin(
+                "A\nB\nC\nindependent\n",
+                replay_result(passed=True),
+                test_candidate,
+                max_experiments=20,
+            )
+        self.assertTrue(result.is_1_minimal)
+        self.assertEqual(result.history, "A\nB\nC\n")
+        self.assertIn("independent\n", tested)
+        self.assertNotIn("A\nB\nindependent\n", tested)
+        self.assertNotIn("A\nC\nindependent\n", tested)
+        self.assertNotIn("B\nC\nindependent\n", tested)
+
+    def test_grouped_reduction_preserves_blank_records_and_exact_line_endings(self) -> None:
+        history = "cd project\r\n\r\npython build.py\r\nnoise\r\n"
+        tested: list[str] = []
+
+        def test_candidate(candidate: str) -> ReplayResult:
+            tested.append(candidate)
+            return replay_result(
+                passed="cd project\r\n" in candidate and "python build.py\r\n" in candidate
+            )
+
+        result = ddmin(history, replay_result(passed=True), test_candidate, max_experiments=20)
+        self.assertEqual(result.history, "cd project\r\n\r\npython build.py\r\n")
+        self.assertTrue(any(candidate.startswith("\r\n") for candidate in tested))
+        self.assertTrue(all("\\n" not in candidate.replace("\r\n", "") for candidate in tested))
+
+    def test_final_record_sweep_can_split_a_dependency_group_when_safe(self) -> None:
+        history = 'export MODE=value\necho "$MODE"\nother\n'
+        tested: list[str] = []
+
+        def test_candidate(candidate: str) -> ReplayResult:
+            tested.append(candidate)
+            return replay_result(passed='echo "$MODE"\n' in candidate)
+
+        result = ddmin(history, replay_result(passed=True), test_candidate, max_experiments=20)
+        self.assertTrue(result.is_1_minimal)
+        self.assertEqual(result.history, 'echo "$MODE"\n')
+        self.assertIn('export MODE=value\necho "$MODE"\n', tested)
+        self.assertIn('echo "$MODE"\n', tested)
+
+    def test_experiment_limit_during_group_reduction_stays_incomplete(self) -> None:
+        history = "cd project\npython build.py\nnoise\n"
+        tested: list[str] = []
+
+        def test_candidate(candidate: str) -> ReplayResult:
+            tested.append(candidate)
+            return replay_result(passed="cd project\n" in candidate and "python build.py\n" in candidate)
+
+        result = ddmin(history, replay_result(passed=True), test_candidate, max_experiments=1)
+        self.assertEqual(result.status, MinimizationStatus.EXPERIMENT_LIMIT)
+        self.assertFalse(result.is_1_minimal)
+        self.assertIsNone(result.history)
+        self.assertEqual(result.candidate_experiments, len(tested))
+
+    def test_experiment_limit_during_final_record_sweep_stays_incomplete(self) -> None:
+        history = "cd project\npython build.py\nnoise\n"
+        tested: list[str] = []
+
+        def test_candidate(candidate: str) -> ReplayResult:
+            tested.append(candidate)
+            return replay_result(passed="cd project\n" in candidate and "python build.py\n" in candidate)
+
+        result = ddmin(history, replay_result(passed=True), test_candidate, max_experiments=3)
+        self.assertEqual(result.status, MinimizationStatus.EXPERIMENT_LIMIT)
+        self.assertFalse(result.is_1_minimal)
+        self.assertIsNone(result.history)
+        self.assertEqual(result.candidate_experiments, len(tested))
+        self.assertEqual(len(tested), 3)
+
+    def test_cache_hit_candidate_callback_counts_toward_experiment_limit(self) -> None:
+        tested: list[str] = []
+
+        def test_candidate(candidate: str) -> ReplayResult:
+            tested.append(candidate)
+            return replay_result(passed=False, cache_hit=True)
+
+        result = ddmin(
+            "command\n",
+            replay_result(passed=True),
+            test_candidate,
+            max_experiments=1,
+        )
+        self.assertTrue(result.is_1_minimal)
+        self.assertEqual(result.candidate_experiments, 1)
+        self.assertEqual(result.cache_hits, 1)
+        self.assertEqual(tested, [""])
 
     def test_duplicate_commands_remain_distinct_indexed_records(self) -> None:
         history = "repeat\nrepeat\n"

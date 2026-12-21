@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from distill import cli
 from distill.cache import CacheError
-from distill.replay import ReplayResult
+from distill.replay import DEFAULT_IMAGE, DEFAULT_MAX_LOG_BYTES, DEFAULT_MAX_OUTPUT_BYTES, ReplayResult
 
 
 class CliTests(unittest.TestCase):
@@ -93,8 +93,46 @@ class MinimizeCliTests(unittest.TestCase):
             "minimize", "--history", "in", "--verify", "true", "--output", "out"
         ])
         self.assertEqual(args.max_experiments, 1000)
-        self.assertIn("default: 1000", cli._parser().format_help() + " " +
-                      cli._parser()._subparsers._group_actions[0].choices["minimize"].format_help())
+        self.assertEqual(args.network, "enabled")
+        self.assertEqual(args.cache, "enabled")
+        self.assertEqual(args.timeout, 300)
+        self.assertEqual(args.image, DEFAULT_IMAGE)
+        self.assertEqual(args.log_dir, Path(".distill/logs"))
+        self.assertEqual(args.max_output_bytes, DEFAULT_MAX_OUTPUT_BYTES)
+        self.assertEqual(args.max_log_bytes, DEFAULT_MAX_LOG_BYTES)
+        self.assertEqual(args.container_user, "65534:65534")
+        self.assertEqual(args.cache_path, cli.DEFAULT_CACHE_PATH)
+        all_help = " ".join((
+            cli._parser().format_help(),
+            cli._parser()._subparsers._group_actions[0].choices["minimize"].format_help(),
+        ))
+        self.assertIn("default: 1000", " ".join(all_help.split()))
+
+    def test_minimize_help_explains_dependency_grouping_and_final_sweep(self) -> None:
+        with redirect_stdout(StringIO()) as stdout, self.assertRaises(SystemExit) as raised:
+            cli.main(["minimize", "--help"])
+        self.assertEqual(raised.exception.code, 0)
+        help_text = " ".join(stdout.getvalue().split())
+        self.assertIn("shell-state dependencies are grouped", help_text)
+        self.assertIn("Docker runner and oracle", help_text)
+        self.assertIn("final individual-record sweep", help_text)
+        self.assertIn("cache hits", help_text)
+
+    def test_minimize_validates_existing_replay_options(self) -> None:
+        invalid_options = (
+            ("--timeout", "0"),
+            ("--max-output-bytes", "0"),
+            ("--max-log-bytes", "0"),
+            ("--container-user", "root"),
+            ("--image", "alpine:latest"),
+            ("--verify", " "),
+        )
+        for option in invalid_options:
+            with self.subTest(option=option), self.assertRaises(SystemExit):
+                cli.main([
+                    "minimize", "--history", "unused", "--verify", "true",
+                    "--output", "unused-out", "--yes", *option,
+                ])
 
     def test_invalid_experiment_limit_is_rejected(self) -> None:
         with self.assertRaises(SystemExit):
@@ -110,6 +148,28 @@ class MinimizeCliTests(unittest.TestCase):
         self.assertFalse(runner.call_args_list[0].kwargs["cache_enabled"])
         self.assertEqual(len(runner.call_args_list), 2)
         self.assertTrue(runner.call_args_list[1].kwargs["cache_enabled"])
+
+    def test_replay_configuration_options_are_forwarded_for_baseline_and_candidates(self) -> None:
+        self.history.write_text("true\n", encoding="utf-8")
+        custom_log_dir = self.root / "logs"
+        with patch("distill.cli.run_experiment", side_effect=[
+            self.passing_result(), self.passing_result()
+        ]) as runner:
+            result = self.invoke(
+                "--timeout", "42", "--network", "disabled", "--image", "ubuntu:24.04",
+                "--log-dir", str(custom_log_dir), "--max-output-bytes", "2048",
+                "--max-log-bytes", "8192", "--container-user", "0:0",
+            )
+        self.assertEqual(result, 0)
+        for call in runner.call_args_list:
+            options = call.kwargs
+            self.assertEqual(options["timeout_seconds"], 42)
+            self.assertFalse(options["network_enabled"])
+            self.assertEqual(options["image"], "ubuntu:24.04")
+            self.assertEqual(options["log_dir"], custom_log_dir)
+            self.assertEqual(options["max_output_bytes"], 2048)
+            self.assertEqual(options["max_log_bytes"], 8192)
+            self.assertEqual(options["container_user"], "0:0")
 
     def test_cached_baseline_cannot_qualify_as_original_verification(self) -> None:
         self.history.write_text("true\n", encoding="utf-8")
@@ -128,6 +188,41 @@ class MinimizeCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertTrue(runner.call_args_list[1].kwargs["cache_enabled"])
         self.assertIn("Cache hits: 1", stdout.getvalue())
+
+    def test_group_aware_minimization_runs_through_existing_cli(self) -> None:
+        self.history.write_text("cd project\npython build.py\nnoise\n", encoding="utf-8")
+        calls: list[dict[str, object]] = []
+
+        def runner(**kwargs) -> ReplayResult:
+            calls.append(kwargs)
+            candidate = kwargs["history"]
+            passed = (
+                "cd project\n" in candidate
+                and "python build.py\n" in candidate
+            )
+            return ReplayResult(
+                passed=passed,
+                exit_code=0 if passed else 1,
+                timed_out=False,
+                log_path=Path("run.log"),
+                duration_seconds=0.1,
+                cleanup_succeeded=True,
+                verified=True,
+                error=None if passed else "Verification command failed with exit code 1.",
+            )
+
+        with patch("distill.cli.run_experiment", side_effect=runner):
+            result = self.invoke()
+
+        self.assertEqual(result, 0)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), "cd project\npython build.py\n")
+        candidate_histories = [call["history"] for call in calls[1:]]
+        self.assertEqual(candidate_histories[0], "")
+        self.assertIn("noise\n", candidate_histories)
+        self.assertNotIn("cd project\nnoise\n", candidate_histories)
+        self.assertNotIn("python build.py\nnoise\n", candidate_histories)
+        self.assertFalse(calls[0]["cache_enabled"])
+        self.assertTrue(all(call["cache_enabled"] for call in calls[1:]))
 
     def test_network_enabled_candidates_still_request_runner_cache_policy(self) -> None:
         self.history.write_text("true\n", encoding="utf-8")
@@ -215,10 +310,13 @@ class MinimizeCliTests(unittest.TestCase):
             passed=False, exit_code=None, timed_out=True, log_path=Path("run.log"),
             duration_seconds=1, cleanup_succeeded=True, verified=False,
         )
-        with patch("distill.cli.run_experiment", side_effect=[self.passing_result(), incomplete]):
+        with patch("distill.cli.run_experiment", side_effect=[self.passing_result(), incomplete]), patch(
+            "distill.cli._publish_output_exclusive"
+        ) as publish:
             result = self.invoke()
         self.assertEqual(result, 2)
         self.assertFalse(self.output.exists())
+        publish.assert_not_called()
 
     def test_failed_baseline_stops_before_candidate_and_output(self) -> None:
         self.history.write_text("true\n", encoding="utf-8")

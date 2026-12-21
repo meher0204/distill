@@ -138,6 +138,29 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(result.exit_code, 1)
         self.assertEqual(result.error, "Verification command failed with exit code 1.")
 
+    def test_crlf_is_normalized_only_in_script_sent_to_bash(self) -> None:
+        captured: dict[str, str] = {}
+
+        def capture_script(arguments, *, timeout, input_text, log, max_output_bytes):
+            captured["script"] = input_text
+            return self._successful_runner(
+                arguments,
+                timeout=timeout,
+                input_text=input_text,
+                log=log,
+                max_output_bytes=max_output_bytes,
+            )
+
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "distill.replay._run_docker", side_effect=[self.docker_result(), self.docker_result()]
+        ), patch("distill.replay._run_docker_streaming", side_effect=capture_script):
+            result = self.make_replay(directory, history="true\r\nprintf bare\rcarriage\r\n")
+
+        self.assertTrue(result.passed, result.error)
+        script = captured["script"]
+        self.assertIn("true\nprintf bare\rcarriage\n", script)
+        self.assertNotIn("true\r\n", script)
+
     def test_container_uses_limits_and_restrictive_flags(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch(
             "distill.replay._run_docker", side_effect=[self.docker_result(), self.docker_result()]

@@ -1,8 +1,9 @@
-"""Week 3 reduction primitives.
+"""History parsing and shell-state-aware reduction primitives.
 
-The reducer treats each nonblank LF-delimited physical record as one command
-unit. This is intentionally not a general Bash parser. See
-``preflight_history`` for the unsupported multi-line forms it detects.
+The reducer treats each nonblank LF-delimited physical record as one command,
+with recognized shell-state dependencies kept together during ddmin. This is
+intentionally not a general Bash parser. See ``preflight_history`` for the
+unsupported multi-line forms it detects.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from enum import Enum
 from typing import Callable, Iterable
 
 from distill.replay import ReplayResult
+from distill.shell_state import analyze_shell_state
 
 
 class HistoryFormatError(ValueError):
@@ -301,6 +303,47 @@ def _partition(items: list[int], granularity: int) -> list[list[int]]:
     return partitions
 
 
+def _build_reduction_units(
+    command_indices: list[int], dependency_groups: Iterable[Iterable[int]]
+) -> tuple[tuple[int, ...], ...]:
+    """Merge overlapping dependency groups and retain independent records singly."""
+    parent = {index: index for index in command_indices}
+
+    def find(index: int) -> int:
+        root = parent[index]
+        if root != index:
+            parent[index] = find(root)
+        return parent[index]
+
+    def union(left: int, right: int) -> None:
+        left_root = find(left)
+        right_root = find(right)
+        if left_root != right_root:
+            low, high = sorted((left_root, right_root))
+            parent[high] = low
+
+    for group in dependency_groups:
+        members = tuple(group)
+        if not members:
+            continue
+        unknown = set(members) - parent.keys()
+        if unknown:
+            raise ValueError(
+                f"Shell-state analyzer returned unknown command index(es): {sorted(unknown)}"
+            )
+        first = members[0]
+        for member in members[1:]:
+            union(first, member)
+
+    components: dict[int, list[int]] = {}
+    for index in command_indices:
+        components.setdefault(find(index), []).append(index)
+    return tuple(
+        tuple(component)
+        for component in sorted(components.values(), key=lambda members: members[0])
+    )
+
+
 def ddmin(
     history: str,
     baseline_result: ReplayResult,
@@ -312,9 +355,11 @@ def ddmin(
 
     ``baseline_result`` must represent an actual fresh execution of the full
     history. Candidate experiments are performed serially through
-    ``test_candidate``. The experiment limit applies to candidates, excluding
-    the baseline. Incomplete candidates abort; only verified oracle failures
-    count as negative tests.
+    ``test_candidate``. Recognized dependency groups are indivisible during
+    the main ddmin phase; the final sweep tests individual retained records.
+    The experiment limit applies to candidates, excluding the baseline.
+    Incomplete candidates abort; only verified oracle failures count as
+    negative tests.
     """
     if max_experiments < 0:
         raise ValueError("max_experiments must be nonnegative")
@@ -322,6 +367,11 @@ def ddmin(
     records = parse_history_records(history)
     preflight_history(records)
     command_indices = [record.index for record in records if not record.is_blank]
+    analysis = analyze_shell_state(records)
+    units = _build_reduction_units(
+        command_indices,
+        (group.record_indices for group in analysis.groups),
+    )
     original_count = len(command_indices)
 
     if baseline_result.cache_hit:
@@ -384,12 +434,23 @@ def ddmin(
         established_outcomes[candidate_history] = outcome
         return outcome is CandidateOutcome.PASS
 
-    current = command_indices.copy()
+    current = list(range(len(units)))
+
+    def expand_units(unit_indices: Iterable[int]) -> list[int]:
+        return sorted(
+            record_index
+            for unit_index in unit_indices
+            for record_index in units[unit_index]
+        )
+
+    def test_units(unit_indices: list[int]) -> bool:
+        return test_indices(expand_units(unit_indices))
+
     granularity = 2
     try:
         # Test the zero-command candidate explicitly, including when there is
         # only one command in the original history.
-        if test_indices([]):
+        if test_units([]):
             current = []
         else:
             while len(current) >= 2:
@@ -401,7 +462,7 @@ def ddmin(
                 for partition in partitions:
                     removed = set(partition)
                     complement = [item for item in current if item not in removed]
-                    if test_indices(complement):
+                    if test_units(complement):
                         current = complement
                         granularity = max(granularity - 1, 2)
                         reduced = True
@@ -411,7 +472,7 @@ def ddmin(
 
                 # If no complement passes, try each partition on its own.
                 for partition in partitions:
-                    if test_indices(partition):
+                    if test_units(partition):
                         current = partition.copy()
                         granularity = max(granularity - 1, 2)
                         reduced = True
@@ -426,12 +487,13 @@ def ddmin(
         # Explicitly establish 1-minimality. Whenever a one-record deletion
         # passes, keep it and restart so earlier records are retested against
         # the changed candidate.
-        while current:
+        current_records = expand_units(current)
+        while current_records:
             reduced = False
-            for position in range(len(current)):
-                candidate = current[:position] + current[position + 1 :]
+            for position in range(len(current_records)):
+                candidate = current_records[:position] + current_records[position + 1 :]
                 if test_indices(candidate):
-                    current = candidate
+                    current_records = candidate
                     reduced = True
                     break
             if not reduced:
@@ -450,8 +512,8 @@ def ddmin(
     return MinimizationResult(
         MinimizationStatus.COMPLETE,
         original_count,
-        len(current),
+        len(current_records),
         candidate_experiments,
         cache_hits,
-        reconstruct_history(records, set(current)),
+        reconstruct_history(records, set(current_records)),
     )

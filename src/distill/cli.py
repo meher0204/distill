@@ -48,12 +48,19 @@ def _parser() -> argparse.ArgumentParser:
     replay_parser.add_argument("--yes", action="store_true", help="explicitly confirm execution without an interactive prompt")
 
     minimize_parser = subparsers.add_parser(
-        "minimize", help="reduce a passing command history with delta debugging"
+        "minimize",
+        help="reduce a passing history while preserving recognized shell-state dependencies",
+        description=(
+            "Reduce a passing history with delta debugging. Recognized shell-state "
+            "dependencies are grouped during the main reduction; candidates use the "
+            "Docker runner and oracle (eligible cache results may be reused), and a "
+            "final individual-record sweep establishes 1-minimality."
+        ),
     )
     minimize_parser.add_argument("--history", required=True, type=Path, help="plain-text history with one command per physical line")
     minimize_parser.add_argument("--verify", required=True, help="user-supplied verification command (the oracle)")
     minimize_parser.add_argument("--output", required=True, type=Path, help="new path for the completed reduced history")
-    minimize_parser.add_argument("--max-experiments", type=int, default=1000, help="maximum candidate checks, excluding the mandatory fresh baseline (default: 1000)")
+    minimize_parser.add_argument("--max-experiments", type=int, default=1000, help="maximum candidate runner calls, including cache hits but excluding the mandatory fresh baseline (default: 1000)")
     minimize_parser.add_argument("--cache", choices=("enabled", "disabled"), default="enabled", help="use exact-result cache for eligible offline candidates (default: enabled)")
     minimize_parser.add_argument("--cache-path", type=Path, default=DEFAULT_CACHE_PATH, help="SQLite result cache (default: .distill/cache.sqlite3)")
     minimize_parser.add_argument("--timeout", type=int, default=300, help="timeout per Docker replay in seconds (default: 300)")
