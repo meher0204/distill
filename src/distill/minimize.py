@@ -48,8 +48,56 @@ class MinimizationStatus(Enum):
     EXPERIMENT_LIMIT = "experiment_limit"
 
 
+class DiagnosticPhase(Enum):
+    EMPTY_CANDIDATE = "empty_candidate"
+    GROUP_COMPLEMENT = "group_complement"
+    GROUP_SUBSET = "group_subset"
+    FINAL_INDIVIDUAL_DELETION = "final_individual_deletion"
+
+
+class DiagnosticOutcome(Enum):
+    VERIFIED_PASS = "verified_pass"
+    VERIFIED_ORACLE_FAILURE = "verified_oracle_failure"
+    INCONCLUSIVE = "inconclusive"
+
+
+@dataclass(frozen=True)
+class DependencyGroupDiagnostic:
+    """Dependency context for original physical lines involved in a trial."""
+
+    line_numbers: tuple[int, ...]
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CandidateDiagnostic:
+    """One candidate decision; line references are original 1-based lines.
+
+    ``cache_hit`` describes this decision's runner callback. It is false for
+    in-process memo reuses, which do not consult the persistent cache.
+    """
+
+    sequence: int
+    phase: DiagnosticPhase
+    candidate_line_numbers: tuple[int, ...]
+    proposed_removal_line_numbers: tuple[int, ...]
+    outcome: DiagnosticOutcome
+    exit_code: int | None
+    cache_hit: bool
+    memo_reused: bool
+    dependency_groups: tuple[DependencyGroupDiagnostic, ...] = ()
+
+
 @dataclass(frozen=True)
 class MinimizationResult:
+    """Reduction result and optional in-memory decision trace.
+
+    ``candidate_experiments`` counts callback invocations, including callbacks
+    answered by the persistent cache. Outcome counters describe those same
+    invocations; ``cache_hits`` is a subset of them. ``memo_reuses`` counts
+    additional in-process decisions and never consumes the experiment limit.
+    """
+
     status: MinimizationStatus
     original_command_count: int
     reduced_command_count: int | None
@@ -57,6 +105,11 @@ class MinimizationResult:
     cache_hits: int
     history: str | None
     message: str | None = None
+    diagnostics: tuple[CandidateDiagnostic, ...] = ()
+    memo_reuses: int = 0
+    verified_passes: int = 0
+    verified_oracle_failures: int = 0
+    inconclusive_outcomes: int = 0
 
     @property
     def is_1_minimal(self) -> bool:
@@ -408,14 +461,65 @@ def ddmin(
 
     candidate_experiments = 0
     cache_hits = 0
-    established_outcomes: dict[str, CandidateOutcome] = {}
+    memo_reuses = 0
+    verified_passes = 0
+    verified_oracle_failures = 0
+    inconclusive_outcomes = 0
+    diagnostics: list[CandidateDiagnostic] = []
+    candidate_sequence = 0
+    established_outcomes: dict[str, tuple[CandidateOutcome, int | None]] = {}
 
-    def test_indices(indices: list[int]) -> bool:
-        nonlocal candidate_experiments, cache_hits
+    def test_indices(
+        indices: list[int],
+        *,
+        phase: DiagnosticPhase,
+        current_indices: list[int],
+    ) -> bool:
+        nonlocal candidate_experiments, cache_hits, memo_reuses
+        nonlocal verified_passes, verified_oracle_failures, inconclusive_outcomes
+        nonlocal candidate_sequence
         candidate_history = reconstruct_history(records, set(indices))
+        candidate_sequence += 1
+        candidate_line_numbers = tuple(index + 1 for index in sorted(indices))
+        current_set = set(current_indices)
+        proposed_removals = tuple(
+            index + 1 for index in sorted(current_set - set(indices))
+        )
+        removed_indices = current_set - set(indices)
+        relevant_groups = tuple(
+            DependencyGroupDiagnostic(
+                line_numbers=tuple(index + 1 for index in group.record_indices),
+                reasons=group.reasons,
+            )
+            for group in analysis.groups
+            if removed_indices.intersection(group.record_indices)
+        )
+
+        def outcome_for_diagnostic(outcome: CandidateOutcome) -> DiagnosticOutcome:
+            if outcome is CandidateOutcome.PASS:
+                return DiagnosticOutcome.VERIFIED_PASS
+            if outcome is CandidateOutcome.ORACLE_FAIL:
+                return DiagnosticOutcome.VERIFIED_ORACLE_FAILURE
+            return DiagnosticOutcome.INCONCLUSIVE
+
         established = established_outcomes.get(candidate_history)
         if established is not None:
-            return established is CandidateOutcome.PASS
+            memo_reuses += 1
+            outcome, exit_code = established
+            diagnostics.append(
+                CandidateDiagnostic(
+                    sequence=candidate_sequence,
+                    phase=phase,
+                    candidate_line_numbers=candidate_line_numbers,
+                    proposed_removal_line_numbers=proposed_removals,
+                    outcome=outcome_for_diagnostic(outcome),
+                    exit_code=exit_code,
+                    cache_hit=False,
+                    memo_reused=True,
+                    dependency_groups=relevant_groups,
+                )
+            )
+            return outcome is CandidateOutcome.PASS
         if candidate_experiments >= max_experiments:
             raise _ReductionAbort(
                 MinimizationStatus.EXPERIMENT_LIMIT,
@@ -426,12 +530,31 @@ def ddmin(
         if result.cache_hit:
             cache_hits += 1
         outcome = classify_candidate(result)
+        if outcome is CandidateOutcome.PASS:
+            verified_passes += 1
+        elif outcome is CandidateOutcome.ORACLE_FAIL:
+            verified_oracle_failures += 1
+        else:
+            inconclusive_outcomes += 1
+        diagnostics.append(
+            CandidateDiagnostic(
+                sequence=candidate_sequence,
+                phase=phase,
+                candidate_line_numbers=candidate_line_numbers,
+                proposed_removal_line_numbers=proposed_removals,
+                outcome=outcome_for_diagnostic(outcome),
+                exit_code=result.exit_code,
+                cache_hit=result.cache_hit,
+                memo_reused=False,
+                dependency_groups=relevant_groups,
+            )
+        )
         if outcome is CandidateOutcome.INCOMPLETE:
             raise _ReductionAbort(
                 MinimizationStatus.INCOMPLETE,
                 "A candidate experiment was incomplete or had an infrastructure error; reduction stopped.",
             )
-        established_outcomes[candidate_history] = outcome
+        established_outcomes[candidate_history] = (outcome, result.exit_code)
         return outcome is CandidateOutcome.PASS
 
     current = list(range(len(units)))
@@ -443,14 +566,22 @@ def ddmin(
             for record_index in units[unit_index]
         )
 
-    def test_units(unit_indices: list[int]) -> bool:
-        return test_indices(expand_units(unit_indices))
+    def test_units(
+        unit_indices: list[int], *, phase: DiagnosticPhase, current_units: list[int]
+    ) -> bool:
+        return test_indices(
+            expand_units(unit_indices),
+            phase=phase,
+            current_indices=expand_units(current_units),
+        )
 
     granularity = 2
     try:
         # Test the zero-command candidate explicitly, including when there is
         # only one command in the original history.
-        if test_units([]):
+        if test_units(
+            [], phase=DiagnosticPhase.EMPTY_CANDIDATE, current_units=current
+        ):
             current = []
         else:
             while len(current) >= 2:
@@ -462,7 +593,11 @@ def ddmin(
                 for partition in partitions:
                     removed = set(partition)
                     complement = [item for item in current if item not in removed]
-                    if test_units(complement):
+                    if test_units(
+                        complement,
+                        phase=DiagnosticPhase.GROUP_COMPLEMENT,
+                        current_units=current,
+                    ):
                         current = complement
                         granularity = max(granularity - 1, 2)
                         reduced = True
@@ -472,7 +607,11 @@ def ddmin(
 
                 # If no complement passes, try each partition on its own.
                 for partition in partitions:
-                    if test_units(partition):
+                    if test_units(
+                        partition,
+                        phase=DiagnosticPhase.GROUP_SUBSET,
+                        current_units=current,
+                    ):
                         current = partition.copy()
                         granularity = max(granularity - 1, 2)
                         reduced = True
@@ -492,7 +631,11 @@ def ddmin(
             reduced = False
             for position in range(len(current_records)):
                 candidate = current_records[:position] + current_records[position + 1 :]
-                if test_indices(candidate):
+                if test_indices(
+                    candidate,
+                    phase=DiagnosticPhase.FINAL_INDIVIDUAL_DELETION,
+                    current_indices=current_records,
+                ):
                     current_records = candidate
                     reduced = True
                     break
@@ -507,6 +650,11 @@ def ddmin(
             cache_hits,
             None,
             str(abort),
+            tuple(diagnostics),
+            memo_reuses,
+            verified_passes,
+            verified_oracle_failures,
+            inconclusive_outcomes,
         )
 
     return MinimizationResult(
@@ -516,4 +664,9 @@ def ddmin(
         candidate_experiments,
         cache_hits,
         reconstruct_history(records, set(current_records)),
+        diagnostics=tuple(diagnostics),
+        memo_reuses=memo_reuses,
+        verified_passes=verified_passes,
+        verified_oracle_failures=verified_oracle_failures,
+        inconclusive_outcomes=inconclusive_outcomes,
     )

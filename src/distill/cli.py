@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -12,6 +13,7 @@ from distill.cache import CacheError, DEFAULT_CACHE_PATH, ResultCache
 from distill.minimize import (
     CandidateOutcome,
     HistoryFormatError,
+    MinimizationResult,
     MinimizationStatus,
     UnsupportedHistoryError,
     classify_candidate,
@@ -60,6 +62,7 @@ def _parser() -> argparse.ArgumentParser:
     minimize_parser.add_argument("--history", required=True, type=Path, help="plain-text history with one command per physical line")
     minimize_parser.add_argument("--verify", required=True, help="user-supplied verification command (the oracle)")
     minimize_parser.add_argument("--output", required=True, type=Path, help="new path for the completed reduced history")
+    minimize_parser.add_argument("--report", type=Path, help="new path for a JSON diagnostics report, published only after complete 1-minimality")
     minimize_parser.add_argument("--max-experiments", type=int, default=1000, help="maximum candidate runner calls, including cache hits but excluding the mandatory fresh baseline (default: 1000)")
     minimize_parser.add_argument("--cache", choices=("enabled", "disabled"), default="enabled", help="use exact-result cache for eligible offline candidates (default: enabled)")
     minimize_parser.add_argument("--cache-path", type=Path, default=DEFAULT_CACHE_PATH, help="SQLite result cache (default: .distill/cache.sqlite3)")
@@ -171,6 +174,65 @@ def _publish_output_exclusive(path: Path, history: str) -> None:
             pass
 
 
+def _diagnostic_report_json(result: MinimizationResult) -> str:
+    """Serialize structured minimizer diagnostics without command/output data."""
+    report = {
+        "status": result.status.value,
+        "stop_reason": (
+            "Completed: the final individual deletion sweep established 1-minimality."
+            if result.status is MinimizationStatus.COMPLETE
+            else result.message
+        ),
+        "original_command_count": result.original_command_count,
+        "reduced_command_count": result.reduced_command_count,
+        "candidate_callback_count": result.candidate_experiments,
+        "cache_hit_count": result.cache_hits,
+        "memo_reuse_count": result.memo_reuses,
+        "verified_pass_count": result.verified_passes,
+        "verified_oracle_failure_count": result.verified_oracle_failures,
+        "inconclusive_count": result.inconclusive_outcomes,
+        "candidate_events": [
+            {
+                "sequence": event.sequence,
+                "phase": event.phase.value,
+                "candidate_line_numbers": list(event.candidate_line_numbers),
+                "proposed_removal_line_numbers": list(event.proposed_removal_line_numbers),
+                "outcome": event.outcome.value,
+                "exit_code": event.exit_code,
+                "cache_hit": event.cache_hit,
+                "memo_reused": event.memo_reused,
+                "dependency_groups": [
+                    {
+                        "line_numbers": list(group.line_numbers),
+                        "reasons": list(group.reasons),
+                    }
+                    for group in event.dependency_groups
+                ],
+            }
+            for event in result.diagnostics
+        ],
+    }
+    return json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+def _print_diagnostic_summary(
+    *,
+    candidate_callbacks: int = 0,
+    cache_hits: int = 0,
+    memo_reuses: int = 0,
+    verified_passes: int = 0,
+    verified_oracle_failures: int = 0,
+    inconclusive: int = 0,
+) -> None:
+    print(
+        "Diagnostic summary: "
+        f"callbacks={candidate_callbacks}, cache_hits={cache_hits}, "
+        f"memo_reuses={memo_reuses}, verified_passes={verified_passes}, "
+        f"verified_oracle_failures={verified_oracle_failures}, "
+        f"inconclusive={inconclusive}"
+    )
+
+
 def _minimize(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.timeout < 1:
         parser.error("--timeout must be at least 1 second")
@@ -196,6 +258,7 @@ def _minimize(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     try:
         input_path = args.history.resolve(strict=True)
         output_path = args.output.resolve(strict=False)
+        report_path = args.report.resolve(strict=False) if args.report is not None else None
     except OSError as error:
         print(f"Error resolving history/output path: {error}", file=sys.stderr)
         return 2
@@ -208,6 +271,19 @@ def _minimize(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if not args.output.parent.is_dir():
         print("Error: output directory does not exist.", file=sys.stderr)
         return 2
+    if report_path is not None:
+        if report_path in {input_path, output_path}:
+            print(
+                "Error: report path must differ from the history and reduced output paths.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.report.exists() or args.report.is_symlink():
+            print("Error: report destination already exists; it will not be overwritten.", file=sys.stderr)
+            return 2
+        if not args.report.parent.is_dir():
+            print("Error: report directory does not exist.", file=sys.stderr)
+            return 2
 
     if not _confirm_minimize(args, command_count):
         print("Experiment cancelled.", file=sys.stderr)
@@ -239,6 +315,7 @@ def _minimize(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         print(f"Original command count: {command_count}")
         print("Candidate experiments: 0")
         print("Cache hits: 0")
+        _print_diagnostic_summary()
         print("1-minimality: not established")
         return 2
 
@@ -261,6 +338,7 @@ def _minimize(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         print(f"Original command count: {command_count}")
         print("Candidate experiments: 0")
         print("Cache hits: 0")
+        _print_diagnostic_summary()
         print("1-minimality: not established")
         print(f"Baseline log: {baseline.log_path}")
         return 1 if baseline_outcome is CandidateOutcome.ORACLE_FAIL else 2
@@ -297,8 +375,14 @@ def _minimize(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         max_experiments=args.max_experiments,
     )
     print(f"Original command count: {reduction.original_command_count}")
-    print(f"Candidate experiments: {reduction.candidate_experiments}")
-    print(f"Cache hits: {reduction.cache_hits}")
+    _print_diagnostic_summary(
+        candidate_callbacks=reduction.candidate_experiments,
+        cache_hits=reduction.cache_hits,
+        memo_reuses=reduction.memo_reuses,
+        verified_passes=reduction.verified_passes,
+        verified_oracle_failures=reduction.verified_oracle_failures,
+        inconclusive=reduction.inconclusive_outcomes,
+    )
 
     if reduction.status is MinimizationStatus.ORIGINAL_FAILED:
         print("Result: ORIGINAL HISTORY FAILED VERIFICATION", file=sys.stderr)
@@ -318,17 +402,32 @@ def _minimize(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return 2
 
     print(f"Reduced command count: {reduction.reduced_command_count}")
+    history_published = False
     try:
         _publish_output_exclusive(args.output, reduction.history)
+        history_published = True
+        if args.report is not None:
+            _publish_output_exclusive(args.report, _diagnostic_report_json(reduction))
     except OSError as error:
-        print("Result: OUTPUT PUBLICATION FAILED", file=sys.stderr)
+        print(
+            "Result: REPORT PUBLICATION FAILED"
+            if history_published
+            else "Result: OUTPUT PUBLICATION FAILED",
+            file=sys.stderr,
+        )
         print(f"Reason: {error}", file=sys.stderr)
-        print("1-minimality: established; output was not published")
+        if history_published:
+            print(f"Reduced history was published at: {args.output}", file=sys.stderr)
+            print("1-minimality: established; JSON report was not published", file=sys.stderr)
+        else:
+            print("1-minimality: established; output was not published", file=sys.stderr)
         return 2
 
     print("Result: COMPLETE 1-MINIMAL")
     print("1-minimality: established")
     print(f"Output: {args.output}")
+    if args.report is not None:
+        print(f"Report: {args.report}")
     return 0
 
 

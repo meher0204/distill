@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,14 @@ from unittest.mock import patch
 
 from distill import cli
 from distill.cache import CacheError
+from distill.minimize import (
+    CandidateDiagnostic,
+    DiagnosticOutcome,
+    DiagnosticPhase,
+    DependencyGroupDiagnostic,
+    MinimizationResult,
+    MinimizationStatus,
+)
 from distill.replay import DEFAULT_IMAGE, DEFAULT_MAX_LOG_BYTES, DEFAULT_MAX_OUTPUT_BYTES, ReplayResult
 
 
@@ -102,11 +111,191 @@ class MinimizeCliTests(unittest.TestCase):
         self.assertEqual(args.max_log_bytes, DEFAULT_MAX_LOG_BYTES)
         self.assertEqual(args.container_user, "65534:65534")
         self.assertEqual(args.cache_path, cli.DEFAULT_CACHE_PATH)
+        self.assertIsNone(args.report)
         all_help = " ".join((
             cli._parser().format_help(),
             cli._parser()._subparsers._group_actions[0].choices["minimize"].format_help(),
         ))
         self.assertIn("default: 1000", " ".join(all_help.split()))
+
+    def test_report_is_json_deterministic_and_matches_minimization_counters(self) -> None:
+        self.history.write_text("TOP_SECRET_COMMAND\nremove\n", encoding="utf-8")
+        report_path = self.root / "report.json"
+        observed_reduction: dict[str, MinimizationResult] = {}
+
+        def experiment(**options) -> ReplayResult:
+            candidate = options["history"]
+            passed = "TOP_SECRET_COMMAND\n" in candidate
+            cache_hit = candidate == "remove\n"
+            return ReplayResult(
+                passed=passed,
+                exit_code=0 if passed else 1,
+                timed_out=False,
+                log_path=Path("run.log"),
+                duration_seconds=0.1,
+                cleanup_succeeded=True,
+                error=None if passed else "Verification command failed with exit code 1.",
+                verified=True,
+                cache_hit=cache_hit,
+            )
+
+        real_ddmin = cli.ddmin
+
+        def capture_reduction(*args, **kwargs) -> MinimizationResult:
+            result = real_ddmin(*args, **kwargs)
+            observed_reduction["result"] = result
+            return result
+
+        with patch("distill.cli.run_experiment", side_effect=experiment), patch(
+            "distill.cli.ddmin", side_effect=capture_reduction
+        ), redirect_stdout(StringIO()) as stdout:
+            code = self.invoke("--report", str(report_path))
+
+        self.assertEqual(code, 0)
+        result = observed_reduction["result"]
+        first_text = report_path.read_text(encoding="utf-8")
+        self.assertEqual(first_text, cli._diagnostic_report_json(result))
+        report = json.loads(first_text)
+        self.assertEqual(report["status"], "complete_1_minimal")
+        self.assertIn("established 1-minimality", report["stop_reason"])
+        self.assertEqual(report["original_command_count"], result.original_command_count)
+        self.assertEqual(report["reduced_command_count"], result.reduced_command_count)
+        self.assertEqual(report["candidate_callback_count"], result.candidate_experiments)
+        self.assertEqual(report["cache_hit_count"], result.cache_hits)
+        self.assertEqual(report["memo_reuse_count"], result.memo_reuses)
+        self.assertEqual(report["verified_pass_count"], result.verified_passes)
+        self.assertEqual(report["verified_oracle_failure_count"], result.verified_oracle_failures)
+        self.assertEqual(report["inconclusive_count"], result.inconclusive_outcomes)
+        self.assertEqual(report["candidate_events"][0]["phase"], "empty_candidate")
+        self.assertEqual(report["candidate_events"][0]["proposed_removal_line_numbers"], [1, 2])
+        self.assertTrue(any(event["cache_hit"] for event in report["candidate_events"]))
+        self.assertTrue(any(event["memo_reused"] for event in report["candidate_events"]))
+        self.assertNotIn("TOP_SECRET_COMMAND", first_text)
+        self.assertIn("Diagnostic summary:", stdout.getvalue())
+        self.assertIn("memo_reuses=1", stdout.getvalue())
+        self.assertIn(f"Report: {report_path}", stdout.getvalue())
+
+    def test_diagnostic_summary_is_printed_without_report_file(self) -> None:
+        self.history.write_text("true\n", encoding="utf-8")
+        with patch("distill.cli.run_experiment", return_value=self.passing_result()), redirect_stdout(
+            StringIO()
+        ) as stdout:
+            code = self.invoke()
+        self.assertEqual(code, 0)
+        self.assertIn("Diagnostic summary:", stdout.getvalue())
+        self.assertNotIn("Report:", stdout.getvalue())
+
+    def test_json_report_serializes_dependency_group_context_and_exit_code(self) -> None:
+        result = MinimizationResult(
+            MinimizationStatus.COMPLETE,
+            2,
+            2,
+            1,
+            0,
+            "one\ntwo\n",
+            diagnostics=(
+                CandidateDiagnostic(
+                    sequence=1,
+                    phase=DiagnosticPhase.FINAL_INDIVIDUAL_DELETION,
+                    candidate_line_numbers=(2,),
+                    proposed_removal_line_numbers=(1,),
+                    outcome=DiagnosticOutcome.VERIFIED_ORACLE_FAILURE,
+                    exit_code=7,
+                    cache_hit=False,
+                    memo_reused=False,
+                    dependency_groups=(
+                        DependencyGroupDiagnostic((1, 2), ("variable MODE",)),
+                    ),
+                ),
+            ),
+        )
+        report = json.loads(cli._diagnostic_report_json(result))
+        event = report["candidate_events"][0]
+        self.assertEqual(event["exit_code"], 7)
+        self.assertEqual(event["candidate_line_numbers"], [2])
+        self.assertEqual(event["proposed_removal_line_numbers"], [1])
+        self.assertEqual(
+            event["dependency_groups"],
+            [{"line_numbers": [1, 2], "reasons": ["variable MODE"]}],
+        )
+
+    def test_existing_report_is_not_overwritten_and_prevents_execution(self) -> None:
+        self.history.write_text("true\n", encoding="utf-8")
+        report_path = self.root / "report.json"
+        report_path.write_text("keep report\n", encoding="utf-8")
+        with patch("distill.cli.run_experiment") as runner, redirect_stderr(StringIO()) as stderr:
+            code = self.invoke("--report", str(report_path))
+        self.assertEqual(code, 2)
+        runner.assert_not_called()
+        self.assertEqual(report_path.read_text(encoding="utf-8"), "keep report\n")
+        self.assertFalse(self.output.exists())
+        self.assertIn("already exists", stderr.getvalue())
+
+    def test_report_path_cannot_alias_input_or_reduced_output(self) -> None:
+        self.history.write_text("true\n", encoding="utf-8")
+        for path in (self.history, self.output):
+            with self.subTest(path=path), patch("distill.cli.run_experiment") as runner, redirect_stderr(
+                StringIO()
+            ) as stderr:
+                code = self.invoke("--report", str(path))
+            self.assertEqual(code, 2)
+            runner.assert_not_called()
+            self.assertIn("must differ", stderr.getvalue())
+
+    def test_report_publication_uses_exclusive_helper_after_history_publication(self) -> None:
+        self.history.write_text("true\n", encoding="utf-8")
+        report_path = self.root / "report.json"
+        real_publish = cli._publish_output_exclusive
+
+        def fail_report(path: Path, content: str) -> None:
+            if path == report_path:
+                raise OSError("report disk full")
+            real_publish(path, content)
+
+        with patch("distill.cli.run_experiment", return_value=self.passing_result()), patch(
+            "distill.cli._publish_output_exclusive", side_effect=fail_report
+        ), redirect_stderr(StringIO()) as stderr:
+            code = self.invoke("--report", str(report_path))
+        self.assertEqual(code, 2)
+        self.assertTrue(self.output.exists())
+        self.assertFalse(report_path.exists())
+        self.assertIn("REPORT PUBLICATION FAILED", stderr.getvalue())
+        self.assertIn("Reduced history was published at:", stderr.getvalue())
+        self.assertIn("JSON report was not published", stderr.getvalue())
+
+    def test_incomplete_and_limited_results_publish_neither_artifact(self) -> None:
+        self.history.write_text("true\n", encoding="utf-8")
+        report_path = self.root / "report.json"
+        cases = (
+            (MinimizationStatus.INCOMPLETE, "oracle was inconclusive"),
+            (MinimizationStatus.EXPERIMENT_LIMIT, "candidate limit reached"),
+        )
+        for status, message in cases:
+            with self.subTest(status=status):
+                self.output.unlink(missing_ok=True)
+                report_path.unlink(missing_ok=True)
+                result = MinimizationResult(
+                    status,
+                    1,
+                    None,
+                    2,
+                    1,
+                    None,
+                    message,
+                    memo_reuses=1,
+                    verified_passes=1,
+                    verified_oracle_failures=0,
+                    inconclusive_outcomes=1 if status is MinimizationStatus.INCOMPLETE else 0,
+                )
+                with patch("distill.cli.run_experiment", return_value=self.passing_result()), patch(
+                    "distill.cli.ddmin", return_value=result
+                ), redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+                    code = self.invoke("--report", str(report_path))
+                self.assertEqual(code, 2)
+                self.assertFalse(self.output.exists())
+                self.assertFalse(report_path.exists())
+                self.assertIn(message, stderr.getvalue())
+                self.assertIn("memo_reuses=1", stdout.getvalue())
 
     def test_minimize_help_explains_dependency_grouping_and_final_sweep(self) -> None:
         with redirect_stdout(StringIO()) as stdout, self.assertRaises(SystemExit) as raised:
@@ -187,7 +376,7 @@ class MinimizeCliTests(unittest.TestCase):
             result = self.invoke()
         self.assertEqual(result, 0)
         self.assertTrue(runner.call_args_list[1].kwargs["cache_enabled"])
-        self.assertIn("Cache hits: 1", stdout.getvalue())
+        self.assertIn("cache_hits=1", stdout.getvalue())
 
     def test_group_aware_minimization_runs_through_existing_cli(self) -> None:
         self.history.write_text("cd project\npython build.py\nnoise\n", encoding="utf-8")
@@ -320,16 +509,18 @@ class MinimizeCliTests(unittest.TestCase):
 
     def test_failed_baseline_stops_before_candidate_and_output(self) -> None:
         self.history.write_text("true\n", encoding="utf-8")
+        report_path = self.root / "report.json"
         failed = ReplayResult(
             passed=False, exit_code=1, timed_out=False, log_path=Path("run.log"),
             duration_seconds=1, cleanup_succeeded=True, error="Verification command failed with exit code 1",
             verified=True,
         )
         with patch("distill.cli.run_experiment", return_value=failed) as runner:
-            result = self.invoke()
+            result = self.invoke("--report", str(report_path))
         self.assertEqual(result, 1)
         runner.assert_called_once()
         self.assertFalse(self.output.exists())
+        self.assertFalse(report_path.exists())
 
 
 if __name__ == "__main__":

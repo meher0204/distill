@@ -107,6 +107,8 @@ distill minimize --history history.txt --verify "make test" --output reduced-his
 
 Execution requires the same explicit `--yes` confirmation or interactive `RUN` confirmation as replay. The command publishes output only after reduction completes and the final single-record deletion sweep establishes 1-minimality. It refuses to overwrite the input or an existing destination. A result is 1-minimal when removing any one retained command record fails the oracle; this does not prove that the history is globally shortest.
 
+Minimization always prints a concise diagnostic summary with candidate callback, cache-hit, memo-reuse, verified-pass, verified-oracle-failure, and inconclusive counts. Add `--report minimize-report.json` to write a deterministic JSON trace of candidate phases, original physical line numbers, proposed removals, outcomes, and relevant dependency-group reasons. The report does not contain command text or captured output, and—like the reduced history—is published only after complete 1-minimality is established. Neither artifact is written for an incomplete or experiment-limited reduction. The report path must be new and must differ from both the input and reduced-history paths.
+
 #### Shell-state dependency groups
 
 Before reduction, Distill performs bounded, static analysis of the original history. It recognizes common simple forms of:

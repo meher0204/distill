@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 from distill.minimize import (
     CandidateOutcome,
+    DiagnosticOutcome,
+    DiagnosticPhase,
     HistoryFormatError,
     MinimizationStatus,
     UnsupportedHistoryError,
@@ -254,6 +256,47 @@ class DdminTests(unittest.TestCase):
         self.assertIn("noise\n", tested)
         self.assertNotIn("cd project\nnoise\n", tested)
         self.assertNotIn("python build.py\nnoise\n", tested)
+        group_rejection = next(
+            event
+            for event in result.diagnostics
+            if event.phase is DiagnosticPhase.GROUP_COMPLEMENT
+            and event.proposed_removal_line_numbers == (1, 2)
+        )
+        self.assertEqual(group_rejection.outcome, DiagnosticOutcome.VERIFIED_ORACLE_FAILURE)
+        self.assertEqual(group_rejection.dependency_groups[0].line_numbers, (1, 2))
+        self.assertIn(
+            "relative path or working-directory use",
+            group_rejection.dependency_groups[0].reasons,
+        )
+        accepted_noise_removal = next(
+            event for event in result.diagnostics if event.proposed_removal_line_numbers == (3,)
+        )
+        self.assertEqual(accepted_noise_removal.outcome, DiagnosticOutcome.VERIFIED_PASS)
+
+    def test_diagnostics_preserve_physical_lines_for_blank_crlf_and_dependency_reasons(self) -> None:
+        result, _ = self.run_reduction(
+            "cd project\r\n\r\npython build.py\r\nnoise\r\n",
+            lambda candidate: "cd project\r\n" in candidate
+            and "python build.py\r\n" in candidate,
+        )
+        first = result.diagnostics[0]
+        self.assertEqual(first.phase, DiagnosticPhase.EMPTY_CANDIDATE)
+        self.assertEqual(first.proposed_removal_line_numbers, (1, 3, 4))
+        self.assertEqual(first.outcome, DiagnosticOutcome.VERIFIED_ORACLE_FAILURE)
+        self.assertEqual(first.dependency_groups[0].line_numbers, (1, 3))
+
+    def test_duplicate_text_on_different_lines_keeps_distinct_diagnostic_line_numbers(self) -> None:
+        result, _ = self.run_reduction(
+            "repeat\n\nrepeat\r\n",
+            lambda candidate: candidate.count("repeat") == 2,
+        )
+        attempted_removals = {
+            event.proposed_removal_line_numbers[0]
+            for event in result.diagnostics
+            if event.phase is DiagnosticPhase.FINAL_INDIVIDUAL_DELETION
+        }
+        self.assertEqual(attempted_removals, {1, 3})
+        self.assertEqual(result.history, "repeat\n\nrepeat\r\n")
 
     def test_independent_records_remain_individually_reducible(self) -> None:
         result, tested = self.run_reduction(
@@ -273,8 +316,8 @@ class DdminTests(unittest.TestCase):
 
         synthetic_analysis = SimpleNamespace(
             groups=(
-                SimpleNamespace(record_indices=(0, 1)),
-                SimpleNamespace(record_indices=(1, 2)),
+                SimpleNamespace(record_indices=(0, 1), reasons=("first edge",)),
+                SimpleNamespace(record_indices=(1, 2), reasons=("second edge",)),
             )
         )
         tested: list[str] = []
@@ -372,6 +415,11 @@ class DdminTests(unittest.TestCase):
         self.assertEqual(result.candidate_experiments, 1)
         self.assertEqual(result.cache_hits, 1)
         self.assertEqual(tested, [""])
+        self.assertEqual(result.verified_oracle_failures, 1)
+        self.assertEqual(result.memo_reuses, 1)
+        self.assertEqual(result.candidate_experiments, 1)
+        self.assertEqual(sum(event.memo_reused for event in result.diagnostics), 1)
+        self.assertEqual(sum(event.cache_hit for event in result.diagnostics), 1)
 
     def test_duplicate_commands_remain_distinct_indexed_records(self) -> None:
         history = "repeat\nrepeat\n"
@@ -445,6 +493,8 @@ class DdminTests(unittest.TestCase):
         self.assertFalse(result.is_1_minimal)
         self.assertIsNone(result.history)
         self.assertEqual(len(tested), 1)
+        self.assertEqual(result.inconclusive_outcomes, 1)
+        self.assertEqual(result.diagnostics[0].outcome, DiagnosticOutcome.INCONCLUSIVE)
 
     def test_experiment_limit_before_first_candidate_is_incomplete(self) -> None:
         tested: list[str] = []
@@ -459,6 +509,7 @@ class DdminTests(unittest.TestCase):
         self.assertIsNone(result.history)
         self.assertEqual(result.candidate_experiments, 0)
         self.assertEqual(tested, [])
+        self.assertEqual(result.diagnostics, ())
 
     def test_experiment_limit_counts_only_distinct_candidate_callback_invocations(self) -> None:
         tested: list[str] = []
@@ -476,6 +527,20 @@ class DdminTests(unittest.TestCase):
         self.assertEqual(result.status, MinimizationStatus.COMPLETE)
         self.assertEqual(result.candidate_experiments, 3)
         self.assertEqual(tested, ["", "two\n", "one\n"])
+        callback_events = tuple(
+            event for event in result.diagnostics if not event.memo_reused
+        )
+        self.assertEqual(
+            tuple(event.phase for event in callback_events),
+            (
+                DiagnosticPhase.EMPTY_CANDIDATE,
+                DiagnosticPhase.GROUP_COMPLEMENT,
+                DiagnosticPhase.GROUP_COMPLEMENT,
+            ),
+        )
+        self.assertEqual(result.verified_oracle_failures, 3)
+        self.assertEqual(result.verified_passes, 0)
+        self.assertEqual(result.inconclusive_outcomes, 0)
 
     def test_empty_candidate_is_evaluated_once_and_one_command_is_minimal_with_limit_one(self) -> None:
         tested: list[str] = []
@@ -495,6 +560,15 @@ class DdminTests(unittest.TestCase):
         self.assertEqual(result.history, "command\n")
         self.assertEqual(result.candidate_experiments, 1)
         self.assertEqual(tested, [""])
+        self.assertEqual(result.memo_reuses, 1)
+        self.assertEqual(
+            tuple(event.memo_reused for event in result.diagnostics), (False, True)
+        )
+        self.assertEqual(
+            tuple(event.phase for event in result.diagnostics),
+            (DiagnosticPhase.EMPTY_CANDIDATE, DiagnosticPhase.FINAL_INDIVIDUAL_DELETION),
+        )
+        self.assertEqual(result.verified_oracle_failures, 1)
 
     def test_rejects_a_cached_result_as_the_original_fresh_baseline(self) -> None:
         tested: list[str] = []

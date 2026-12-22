@@ -96,7 +96,11 @@ class DockerMinimizeIntegrationTests(unittest.TestCase):
         self.history.write_text(history, encoding="utf-8")
         code, output, error = self.run_minimize(oracle)
         self.assertEqual(code, 0, error)
-        self.assertIn("Cache hits: 1", output)
+        self.assertIn(
+            "Diagnostic summary: callbacks=3, cache_hits=1, memo_reuses=1, "
+            "verified_passes=1, verified_oracle_failures=2, inconclusive=0",
+            output,
+        )
 
     def test_output_publication_and_existing_destination_protection(self) -> None:
         self.history.write_text("true\n", encoding="utf-8")
