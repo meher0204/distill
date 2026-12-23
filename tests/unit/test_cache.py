@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -67,11 +68,36 @@ class CacheTests(unittest.TestCase):
         with self.assertRaises(CacheError):
             ResultCache(link)
 
-    def test_permissions_are_restricted(self) -> None:
-        mode = self.cache.path.stat().st_mode & 0o777
+    def test_new_cache_directory_is_restricted(self) -> None:
         parent_mode = self.cache.path.parent.stat().st_mode & 0o777
-        self.assertEqual(mode, 0o600)
         self.assertEqual(parent_mode, 0o700)
+
+    def test_existing_shared_parent_permissions_are_preserved(self) -> None:
+        shared_parent = Path(self.temporary_directory.name) / "shared-cache-dir"
+        shared_parent.mkdir()
+        shared_parent.chmod(0o755)
+        database = shared_parent / "cache.sqlite3"
+
+        ResultCache(database)
+
+        self.assertEqual(shared_parent.stat().st_mode & 0o777, 0o755)
+        self.assertEqual(database.stat().st_mode & 0o777, 0o600)
+
+    def test_database_file_permissions_are_restricted(self) -> None:
+        mode = self.cache.path.stat().st_mode & 0o777
+        self.assertEqual(mode, 0o600)
+
+    def test_restrictive_umask_does_not_block_new_cache_directory(self) -> None:
+        cache_directory = Path(self.temporary_directory.name) / "restricted-umask-cache"
+        database = cache_directory / "cache.sqlite3"
+        previous_umask = os.umask(0o777)
+        try:
+            ResultCache(database)
+        finally:
+            os.umask(previous_umask)
+
+        self.assertEqual(cache_directory.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(database.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
