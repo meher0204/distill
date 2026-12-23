@@ -35,10 +35,19 @@ class ResultCache:
     def __init__(self, path: Path = DEFAULT_CACHE_PATH) -> None:
         self.path = path
         try:
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            created_parent = False
+            try:
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=False)
+                created_parent = True
+            except FileExistsError:
+                pass
+            if created_parent:
+                # mkdir's mode is filtered through the process umask. Correct
+                # only the directory this invocation created; never alter a
+                # caller-supplied existing parent.
+                os.chmod(path.parent, 0o700)
             if path.parent.is_symlink() or path.is_symlink():
                 raise CacheError("Cache database path must not be a symbolic link.")
-            os.chmod(path.parent, 0o700)
             with self._connection() as connection:
                 version = connection.execute("PRAGMA user_version").fetchone()[0]
                 if version not in (0, SCHEMA_VERSION):
