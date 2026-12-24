@@ -21,7 +21,7 @@ class ExperimentConfig:
     max_output_bytes: int
     max_log_bytes: int
     security_profile: str = "cap-drop=ALL;no-new-privileges"
-    runner_version: str = "week2-v1"
+    runner_version: str = "week4-crlf-v1"
 
 
 def _canonical_config(config: ExperimentConfig) -> bytes:

@@ -3,11 +3,14 @@ from __future__ import annotations
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from distill.cache import ResultCache
+from distill.fingerprint import configuration_fingerprint, prefix_hashes, result_cache_key
 from distill.replay import ReplayError, ReplayResult
-from distill.runner import ImageIdentity, resolve_image, run_experiment
+from distill.runner import ImageIdentity, _configuration, resolve_image, run_experiment
 
 
 class CachedRunnerTests(unittest.TestCase):
@@ -63,6 +66,64 @@ class CachedRunnerTests(unittest.TestCase):
         self.assertTrue(second.cache_hit)
         self.assertEqual(execute.call_count, 1)
         self.assertIn("CACHED PASS", second.log_path.read_text(encoding="utf-8"))
+
+    def test_old_runner_version_cache_entry_is_not_reused(self) -> None:
+        history = "touch /tmp/item\n"
+        oracle = "true"
+        timeout_seconds = 30
+        max_output_bytes = 10 * 1024 * 1024
+        max_log_bytes = 12 * 1024 * 1024
+        cache_path = self.root / ".distill" / "cache.sqlite3"
+        old_config = replace(
+            _configuration(
+                image=self.image,
+                network_enabled=False,
+                container_user="65534:65534",
+                timeout_seconds=timeout_seconds,
+                max_output_bytes=max_output_bytes,
+                max_log_bytes=max_log_bytes,
+            ),
+            runner_version="week2-v1",
+        )
+        commands = history.split("\n")
+        old_key = result_cache_key(commands, oracle, old_config, exact_history=history)
+        old_fingerprint = configuration_fingerprint(old_config)
+        self.assertTrue(
+            ResultCache(cache_path).put(
+                cache_key=old_key,
+                status="PASS",
+                exit_code=0,
+                image_id=self.image.image_id,
+                config_fingerprint=old_fingerprint,
+                runner_version=old_config.runner_version,
+                network_mode="none",
+                verified=True,
+                cleanup_succeeded=True,
+                prefix_hashes=prefix_hashes(commands, old_config),
+            )
+        )
+
+        with patch("distill.runner.resolve_image", return_value=self.image), patch(
+            "distill.runner.replay", return_value=self.success()
+        ) as execute:
+            result = run_experiment(
+                history=history,
+                verification_command=oracle,
+                timeout_seconds=timeout_seconds,
+                network_enabled=False,
+                image="debian:bookworm-slim",
+                log_dir=self.root / "logs",
+                cache_path=cache_path,
+                max_output_bytes=max_output_bytes,
+                max_log_bytes=max_log_bytes,
+            )
+
+        self.assertTrue(result.passed)
+        self.assertFalse(result.cache_hit)
+        self.assertEqual(result.config_fingerprint, configuration_fingerprint(replace(
+            old_config, runner_version="week4-crlf-v1"
+        )))
+        execute.assert_called_once()
 
     def test_verified_oracle_failure_is_reused_as_failure(self) -> None:
         with patch("distill.runner.resolve_image", return_value=self.image), patch(
