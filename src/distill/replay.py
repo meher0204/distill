@@ -11,6 +11,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from distill.history import (
+    HistoryFormatError,
+    parse_history_records,
+    read_history_text,
+    validate_history_newlines,
+)
+
 
 DEFAULT_IMAGE = "debian:bookworm-slim"
 DEFAULT_MAX_OUTPUT_BYTES = 10 * 1024 * 1024
@@ -90,14 +97,15 @@ class BoundedLog:
 
 def read_history(path: Path) -> tuple[str, int]:
     try:
-        history = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
+        history = read_history_text(path)
+        records = parse_history_records(history)
+    except (OSError, UnicodeError, HistoryFormatError) as error:
         raise ReplayError(f"Could not read history file: {error}") from error
 
-    commands = [line for line in history.splitlines() if line.strip()]
-    if not commands:
+    command_count = sum(not record.is_blank for record in records)
+    if not command_count:
         raise ReplayError("History file must contain at least one command.")
-    return history, len(commands)
+    return history, command_count
 
 
 def _run_docker(arguments: list[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
@@ -230,6 +238,10 @@ def replay(
     platform: str | None = None,
     cache_message: str | None = None,
 ) -> ReplayResult:
+    try:
+        validate_history_newlines(history)
+    except HistoryFormatError as error:
+        raise ReplayError(str(error)) from error
     experiment_id = uuid.uuid4().hex
     container_name = f"distill-{experiment_id[:12]}"
     log_path = log_dir / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{experiment_id[:12]}.log"

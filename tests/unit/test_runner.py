@@ -183,6 +183,33 @@ class CachedRunnerTests(unittest.TestCase):
         self.assertFalse(second.cache_hit)
         self.assertEqual(execute.call_count, 2)
 
+    def test_bare_cr_is_rejected_before_image_or_cache_access(self) -> None:
+        with patch("distill.runner.resolve_image") as resolve, patch(
+            "distill.runner.ResultCache"
+        ) as cache, patch("distill.runner.replay") as execute:
+            with self.assertRaisesRegex(ReplayError, "bare carriage return"):
+                run_experiment(
+                    history="true\rfalse\n", verification_command="true", timeout_seconds=30,
+                    network_enabled=False, image="debian:bookworm-slim", log_dir=self.root / "logs",
+                    cache_path=self.root / "cache.sqlite3",
+                )
+        resolve.assert_not_called()
+        cache.assert_not_called()
+        execute.assert_not_called()
+
+    def test_exact_crlf_history_remains_distinct_in_cache(self) -> None:
+        histories = ("true\r\n", "true\n")
+        with patch("distill.runner.resolve_image", return_value=self.image), patch(
+            "distill.runner.replay", return_value=self.success()
+        ) as execute:
+            results = [run_experiment(
+                history=history, verification_command="true", timeout_seconds=30,
+                network_enabled=False, image="debian:bookworm-slim", log_dir=self.root / "logs",
+                cache_path=self.root / ".distill" / "cache.sqlite3",
+            ) for history in histories]
+        self.assertTrue(all(not result.cache_hit for result in results))
+        self.assertEqual([call.kwargs["history"] for call in execute.call_args_list], list(histories))
+
     def test_network_enabled_bypasses_cache_and_does_not_initialize_sqlite(self) -> None:
         with patch("distill.runner.resolve_image", return_value=self.image), patch(
             "distill.runner.ResultCache"

@@ -57,6 +57,13 @@ class ReplayTests(unittest.TestCase):
         arguments.update(overrides)
         return replay(**arguments)
 
+    def test_direct_replay_rejects_bare_cr_before_docker(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch("distill.replay._run_docker") as docker:
+            with self.assertRaisesRegex(ReplayError, "bare carriage return"):
+                self.make_replay(directory, history="true\rfalse\n")
+            self.assertEqual(list(Path(directory).iterdir()), [])
+        docker.assert_not_called()
+
     def test_docker_startup_failure_is_logged_and_not_pass(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch(
             "distill.replay._run_docker",
@@ -154,11 +161,11 @@ class ReplayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch(
             "distill.replay._run_docker", side_effect=[self.docker_result(), self.docker_result()]
         ), patch("distill.replay._run_docker_streaming", side_effect=capture_script):
-            result = self.make_replay(directory, history="true\r\nprintf bare\rcarriage\r\n")
+            result = self.make_replay(directory, history="true\r\nprintf done\r\n")
 
         self.assertTrue(result.passed, result.error)
         script = captured["script"]
-        self.assertIn("true\nprintf bare\rcarriage\n", script)
+        self.assertIn("true\nprintf done\n", script)
         self.assertNotIn("true\r\n", script)
 
     def test_container_uses_limits_and_restrictive_flags(self) -> None:

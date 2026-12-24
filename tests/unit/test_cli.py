@@ -22,6 +22,37 @@ from distill.replay import DEFAULT_IMAGE, DEFAULT_MAX_LOG_BYTES, DEFAULT_MAX_OUT
 
 
 class CliTests(unittest.TestCase):
+    def test_minimize_preserves_mixed_endings_and_unicode_records(self) -> None:
+        original = "true\r\n \t\n\u2028\nlast"
+        with tempfile.TemporaryDirectory() as directory:
+            history = Path(directory) / "history.txt"
+            history.write_bytes(original.encode("utf-8"))
+            self.assertEqual(cli._read_minimize_history(history), (original, 3))
+
+    def test_replay_passes_exact_history_to_runner(self) -> None:
+        original = "true\r\n \t\n\u2028\nlast"
+        with tempfile.TemporaryDirectory() as directory:
+            history = Path(directory) / "history.txt"
+            history.write_bytes(original.encode("utf-8"))
+            result = ReplayResult(True, 0, False, Path("run.log"), 0.1, cleanup_succeeded=True)
+            with patch("distill.cli.run_experiment", return_value=result) as runner:
+                self.assertEqual(cli.main(["replay", "--history", str(history), "--verify", "true", "--yes"]), 0)
+            self.assertEqual(runner.call_args.kwargs["history"], original)
+
+    def test_invalid_history_is_rejected_before_execution_in_both_modes(self) -> None:
+        for data in (b"true\rfalse\n", b"true\n\xff\n"):
+            for action in ("replay", "minimize"):
+                with self.subTest(data=data, action=action), tempfile.TemporaryDirectory() as directory:
+                    history = Path(directory) / "history.txt"
+                    history.write_bytes(data)
+                    args = [action, "--history", str(history), "--verify", "true", "--yes"]
+                    if action == "minimize":
+                        args.extend(["--output", str(Path(directory) / "reduced.txt")])
+                    with patch("distill.cli.run_experiment") as runner, redirect_stderr(StringIO()) as errors:
+                        self.assertEqual(cli.main(args), 2)
+                    runner.assert_not_called()
+                    self.assertIn("history", errors.getvalue().lower())
+
     def test_non_interactive_execution_requires_yes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             history = Path(directory) / "history.txt"

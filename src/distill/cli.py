@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from distill.cache import CacheError, DEFAULT_CACHE_PATH, ResultCache
+from distill.history import read_history_text
 from distill.minimize import (
     CandidateOutcome,
     HistoryFormatError,
@@ -111,8 +112,7 @@ def _valid_image(image: str) -> bool:
 def _read_minimize_history(path: Path) -> tuple[str, int]:
     """Read exact UTF-8 text without universal-newline conversion."""
     try:
-        with path.open("r", encoding="utf-8", newline="") as history_file:
-            history = history_file.read()
+        history = read_history_text(path)
     except (OSError, UnicodeError) as error:
         raise ReplayError(f"Could not read history file: {error}") from error
     records = parse_history_records(history)
