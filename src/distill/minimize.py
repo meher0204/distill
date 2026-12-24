@@ -13,26 +13,13 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Iterable
 
+from distill.history import HistoryFormatError, HistoryRecord, parse_history_records
 from distill.replay import ReplayResult
 from distill.shell_state import analyze_shell_state
 
 
-class HistoryFormatError(ValueError):
-    """The input cannot safely be represented as LF-delimited records."""
-
-
 class UnsupportedHistoryError(ValueError):
     """The history contains a clearly detected multiline Bash construct."""
-
-
-@dataclass(frozen=True)
-class HistoryRecord:
-    """One physical record, including its exact original line ending."""
-
-    index: int
-    text: str
-    content: str
-    is_blank: bool
 
 
 class CandidateOutcome(Enum):
@@ -114,38 +101,6 @@ class MinimizationResult:
     @property
     def is_1_minimal(self) -> bool:
         return self.status is MinimizationStatus.COMPLETE
-
-
-def parse_history_records(history: str) -> tuple[HistoryRecord, ...]:
-    """Split only on LF, retaining each record's text and LF/CRLF ending."""
-    records: list[HistoryRecord] = []
-    start = 0
-    for newline_index, character in enumerate(history):
-        if character != "\n":
-            continue
-        text = history[start : newline_index + 1]
-        content = history[start:newline_index]
-        if content.endswith("\r"):
-            content = content[:-1]
-        if "\r" in content:
-            raise HistoryFormatError(
-                "History contains a bare carriage return; use LF or CRLF line endings."
-            )
-        records.append(
-            HistoryRecord(len(records), text, content, not content.strip())
-        )
-        start = newline_index + 1
-
-    if start < len(history):
-        content = history[start:]
-        if "\r" in content:
-            raise HistoryFormatError(
-                "History contains a bare carriage return; use LF or CRLF line endings."
-            )
-        records.append(
-            HistoryRecord(len(records), content, content, not content.strip())
-        )
-    return tuple(records)
 
 
 def reconstruct_history(

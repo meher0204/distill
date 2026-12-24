@@ -9,6 +9,7 @@ from pathlib import Path
 from distill.cache import CacheEntry, CacheError, DEFAULT_CACHE_PATH, ResultCache
 from distill.fingerprint import ExperimentConfig, configuration_fingerprint, result_cache_key
 from distill.fingerprint import prefix_hashes
+from distill.history import HistoryFormatError, validate_history_newlines
 from distill.replay import (
     DEFAULT_CONTAINER_ENVIRONMENT,
     DEFAULT_CPU_LIMIT,
@@ -158,6 +159,10 @@ def run_experiment(
     max_log_bytes: int = DEFAULT_MAX_LOG_BYTES,
     container_user: str = "65534:65534",
 ) -> ReplayResult:
+    try:
+        validate_history_newlines(history)
+    except HistoryFormatError as error:
+        raise ReplayError(str(error)) from error
     resolved = resolve_image(image, network_enabled=network_enabled, timeout_seconds=timeout_seconds)
     config = _configuration(
         image=resolved,
