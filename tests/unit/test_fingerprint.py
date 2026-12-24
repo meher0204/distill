@@ -52,10 +52,21 @@ class FingerprintTests(unittest.TestCase):
             {"max_output_bytes": 100},
             {"max_log_bytes": 200},
             {"security_profile": "cap-drop=NET_RAW"},
-            {"runner_version": "week2-v2"},
         ):
             with self.subTest(changes=changes):
                 self.assertNotEqual(configuration_fingerprint(original), configuration_fingerprint(replace(original, **changes)))
+
+    def test_week4_crlf_runner_version_invalidates_week2_fingerprint_and_key(self) -> None:
+        old_config = config(runner_version="week2-v1")
+        current_config = replace(old_config, runner_version="week4-crlf-v1")
+        self.assertNotEqual(
+            configuration_fingerprint(old_config),
+            configuration_fingerprint(current_config),
+        )
+        self.assertNotEqual(
+            result_cache_key(["true"], "true", old_config),
+            result_cache_key(["true"], "true", current_config),
+        )
 
     def test_prefix_hashes_chain_and_reuse_identical_prefixes(self) -> None:
         shared_a = prefix_hashes(["mkdir build", "cd build"], config())
