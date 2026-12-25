@@ -31,21 +31,36 @@ class CacheEntry:
     cleanup_succeeded: bool
 
 
+def _ensure_cache_directory(path: Path) -> None:
+    """Create missing components privately, leaving existing paths unchanged.
+
+    Like other path-based operations, chmod can race with replacement by an
+    actor who can write to the parent directory.
+    """
+    try:
+        path.mkdir(mode=0o700)
+    except FileNotFoundError:
+        if path.parent == path:
+            raise
+        _ensure_cache_directory(path.parent)
+        try:
+            path.mkdir(mode=0o700)
+        except FileExistsError:
+            return
+    except FileExistsError:
+        return
+    # Correct umask restrictions before creating any children.
+    if os.chmod in os.supports_follow_symlinks:
+        os.chmod(path, 0o700, follow_symlinks=False)
+    else:
+        os.chmod(path, 0o700)
+
+
 class ResultCache:
     def __init__(self, path: Path = DEFAULT_CACHE_PATH) -> None:
         self.path = path
         try:
-            created_parent = False
-            try:
-                path.parent.mkdir(mode=0o700, parents=True, exist_ok=False)
-                created_parent = True
-            except FileExistsError:
-                pass
-            if created_parent:
-                # mkdir's mode is filtered through the process umask. Correct
-                # only the directory this invocation created; never alter a
-                # caller-supplied existing parent.
-                os.chmod(path.parent, 0o700)
+            _ensure_cache_directory(path.parent)
             if path.parent.is_symlink() or path.is_symlink():
                 raise CacheError("Cache database path must not be a symbolic link.")
             with self._connection() as connection:
