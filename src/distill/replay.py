@@ -10,6 +10,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import BinaryIO
 
 from distill.history import (
     HistoryFormatError,
@@ -56,21 +57,73 @@ class OutputLimitExceeded(RuntimeError):
     pass
 
 
+def _ensure_log_directory(path: Path, *, requested: bool = True) -> None:
+    """Create missing directories privately without changing existing ones.
+
+    Existing ancestor symlinks are allowed. A directory entry can still be
+    replaced by an actor with write access to its parent between path operations.
+    """
+    try:
+        path.mkdir(mode=0o700)
+    except FileNotFoundError:
+        if path.parent == path:
+            raise
+        _ensure_log_directory(path.parent, requested=False)
+        _ensure_log_directory(path, requested=requested)
+    except FileExistsError:
+        if requested and path.is_symlink():
+            raise ReplayError(f"Log directory must not be a symbolic link: {path}")
+        if not path.is_dir():
+            raise ReplayError(f"Log directory is not a directory: {path}")
+    else:
+        # mkdir is filtered by umask. Correct only directories created here.
+        if os.chmod in os.supports_follow_symlinks:
+            os.chmod(path, 0o700, follow_symlinks=False)
+        else:
+            os.chmod(path, 0o700)
+
+
+def open_private_log(path: Path) -> BinaryIO:
+    """Create a new private log, rejecting an existing destination."""
+    descriptor: int | None = None
+    try:
+        _ensure_log_directory(path.parent)
+        flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags, 0o600)
+        os.fchmod(descriptor, 0o600)
+        log_file = os.fdopen(descriptor, "w+b")
+        descriptor = None
+        return log_file
+    except (OSError, NotImplementedError) as error:
+        raise ReplayError(f"Could not create private log {path}: {error}") from error
+    finally:
+        if descriptor is not None:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
+
+
 class BoundedLog:
     def __init__(self, path: Path, limit: int) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self.file = path.open("w+b")
+        self.file = open_private_log(path)
         self.limit = limit
         self.written = 0
         self.output_bytes = 0
+
+    def _write_bytes(self, data: bytes) -> None:
+        try:
+            self.file.write(data)
+            self.file.flush()
+        except OSError as error:
+            raise ReplayError(f"Could not write experiment log: {error}") from error
 
     def write(self, text: str, *, reserve_footer: bool = True) -> None:
         data = text.encode("utf-8", errors="replace")
         maximum = self.limit - (LOG_FOOTER_RESERVE if reserve_footer else 0)
         if self.written + len(data) > maximum:
             raise ReplayError("Log limit is too small for the history and experiment metadata.")
-        self.file.write(data)
-        self.file.flush()
+        self._write_bytes(data)
         self.written += len(data)
 
     def write_output(self, data: bytes, max_output_bytes: int) -> None:
@@ -79,20 +132,33 @@ class BoundedLog:
         allowed = min(remaining_log, remaining_output)
         if allowed > 0:
             chunk = data[:allowed]
-            self.file.write(chunk)
-            self.file.flush()
+            self._write_bytes(chunk)
             self.written += len(chunk)
             self.output_bytes += len(chunk)
         if len(data) > allowed:
             raise OutputLimitExceeded("Maximum output or log size exceeded.")
 
     def finish(self, text: str) -> None:
-        self.write(text, reserve_footer=False)
-        self.file.close()
+        write_error: ReplayError | None = None
+        try:
+            self.write(text, reserve_footer=False)
+        except ReplayError as error:
+            write_error = error
+            raise
+        finally:
+            try:
+                self.close()
+            except ReplayError as close_error:
+                if write_error is not None:
+                    raise ReplayError(f"{write_error}; {close_error}") from write_error
+                raise
 
     def close(self) -> None:
         if not self.file.closed:
-            self.file.close()
+            try:
+                self.file.close()
+            except OSError as error:
+                raise ReplayError(f"Could not close experiment log: {error}") from error
 
 
 def read_history(path: Path) -> tuple[str, int]:
@@ -213,7 +279,7 @@ def _run_docker_streaming(
                         continue
                     log.write_output(chunk, max_output_bytes)
         return process.wait()
-    except (OutputLimitExceeded, subprocess.TimeoutExpired):
+    except (OutputLimitExceeded, subprocess.TimeoutExpired, ReplayError, OSError):
         _terminate_process_group(process)
         raise
     finally:
@@ -271,8 +337,10 @@ def replay(
     try:
         log.write(header)
     except ReplayError as log_error:
-        log.close()
-        log_path.write_text(f"Experiment {experiment_id} failed before execution: {log_error}\n", encoding="utf-8")
+        try:
+            log.write(f"Experiment {experiment_id} failed before execution: {log_error}\n", reserve_footer=False)
+        finally:
+            log.close()
         return ReplayResult(False, None, False, log_path, 0.0, error=str(log_error))
 
     timed_out = False
@@ -376,10 +444,13 @@ def replay(
                         max_output_bytes=max_output_bytes,
                     )
                     marker = f"DISTILL_ORACLE_RESULT_{experiment_id}=".encode()
-                    log.file.flush()
-                    log.file.seek(0)
-                    log_contents = log.file.read()
-                    log.file.seek(0, os.SEEK_END)
+                    try:
+                        log.file.flush()
+                        log.file.seek(0)
+                        log_contents = log.file.read()
+                        log.file.seek(0, os.SEEK_END)
+                    except OSError as log_error:
+                        raise ReplayError(f"Could not read experiment log: {log_error}") from log_error
                     marker_lines = [line for line in log_contents.splitlines() if line.startswith(marker)]
                     if marker_lines:
                         try:
@@ -468,10 +539,11 @@ def replay(
     ) + "\n"
     try:
         log.finish(footer)
-    except ReplayError:
-        log.close()
-        error = "Log size limit reached before the final result could be recorded."
+    except ReplayError as log_error:
+        log_message = f"Could not finish experiment log: {log_error}"
+        error = f"{error}; {log_message}" if error else log_message
         passed = False
+        oracle_completed = False
     return ReplayResult(
         passed,
         exit_code,
