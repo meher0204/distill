@@ -21,6 +21,7 @@ from distill.replay import (
     ReplayError,
     ReplayResult,
     _run_docker,
+    open_private_log,
     replay,
 )
 
@@ -109,7 +110,6 @@ def _cached_result(
     log_dir: Path,
 ) -> ReplayResult:
     cache_hit_id = uuid.uuid4().hex[:12]
-    log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-cache-{cache_hit_id}.log"
     passed = entry.status == "PASS"
     result_label = "CACHED PASS" if passed else "CACHED FAIL"
@@ -127,8 +127,12 @@ def _cached_result(
             "",
         ]
     )
-    with log_path.open("x", encoding="utf-8") as log_file:
-        log_file.write(content)
+    try:
+        with open_private_log(log_path) as log_file:
+            log_file.write(content.encode("utf-8"))
+            log_file.flush()
+    except OSError as error:
+        raise ReplayError(f"Could not write cached experiment log: {error}") from error
     return ReplayResult(
         passed=passed,
         exit_code=entry.exit_code,
