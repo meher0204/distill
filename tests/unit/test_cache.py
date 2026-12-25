@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from distill.cache import CacheError, ResultCache
 
@@ -98,6 +99,58 @@ class CacheTests(unittest.TestCase):
 
         self.assertEqual(cache_directory.stat().st_mode & 0o777, 0o700)
         self.assertEqual(database.stat().st_mode & 0o777, 0o600)
+
+    def test_nested_cache_directories_are_private_under_umasks(self) -> None:
+        root = Path(self.temporary_directory.name)
+        for mask in (0o022, 0o777):
+            with self.subTest(umask=oct(mask)):
+                first = root / f"nested-{mask:o}"
+                second = first / "middle"
+                database = second / "inner" / "cache.sqlite3"
+                previous_umask = os.umask(mask)
+                try:
+                    cache = ResultCache(database)
+                    self.assertTrue(cache.put(
+                        cache_key="key", status="PASS", exit_code=0, image_id="image",
+                        config_fingerprint="config", runner_version="week4-crlf-v1",
+                        network_mode="none", verified=True, cleanup_succeeded=True,
+                    ))
+                    self.assertEqual(cache.get("key").status, "PASS")
+                finally:
+                    os.umask(previous_umask)
+                for directory in (first, second, database.parent):
+                    self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+                self.assertEqual(database.stat().st_mode & 0o777, 0o600)
+
+    def test_existing_ancestors_keep_permissions(self) -> None:
+        existing = Path(self.temporary_directory.name) / "existing"
+        existing.mkdir()
+        existing.chmod(0o755)
+        database = existing / "new" / "nested" / "cache.sqlite3"
+        ResultCache(database)
+        self.assertEqual(existing.stat().st_mode & 0o777, 0o755)
+        for directory in (database.parent.parent, database.parent):
+            self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+
+    def test_existing_custom_cache_directory_is_unchanged(self) -> None:
+        existing = Path(self.temporary_directory.name) / "shared"
+        existing.mkdir()
+        existing.chmod(0o750)
+        database = existing / "cache.sqlite3"
+        ResultCache(database)
+        self.assertEqual(existing.stat().st_mode & 0o777, 0o750)
+        self.assertEqual(database.stat().st_mode & 0o777, 0o600)
+
+    def test_directory_creation_failure_preserves_existing_parent(self) -> None:
+        existing = Path(self.temporary_directory.name) / "shared"
+        existing.mkdir()
+        existing.chmod(0o755)
+        database = existing / "new" / "cache.sqlite3"
+        with patch.object(Path, "mkdir", side_effect=PermissionError("access denied")):
+            with self.assertRaisesRegex(CacheError, "Could not initialize result cache:.*access denied"):
+                ResultCache(database)
+        self.assertEqual(existing.stat().st_mode & 0o777, 0o755)
+        self.assertFalse(database.exists())
 
 
 if __name__ == "__main__":
