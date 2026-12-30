@@ -121,13 +121,16 @@ def test_execute_cli_uses_argument_list_without_shell(tmp_path, monkeypatch):
 
 def test_outer_timeout_terminates_cli_group(tmp_path, monkeypatch):
     process = Mock(pid=123)
-    process.wait.side_effect = [subprocess.TimeoutExpired("cli", 1), 0, 0]
+    process.wait.side_effect = [subprocess.TimeoutExpired("cli", 1),
+                                subprocess.TimeoutExpired("cli", 35), 0, 0]
     monkeypatch.setattr(harness.subprocess, "Popen", Mock(return_value=process))
     kill = Mock()
     monkeypatch.setattr(harness.os, "killpg", kill)
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=False))
     result = harness.execute_cli(["cli"], tmp_path, 1)
     assert result.outer_timeout and result.cleanup_confirmed is False
-    assert kill.call_count == 2
+    process.send_signal.assert_called_once_with(harness.signal.SIGINT)
+    kill.assert_called_once_with(123, harness.signal.SIGTERM)
 
 
 def test_successful_report_accounting(tmp_path, cases):
@@ -502,7 +505,7 @@ def test_echoed_oracle_and_container_output_do_not_classify_failure(tmp_path, ca
                                        harness.Invocation(2, 1, False, None))["benchmark_status"] == "inconclusive_failure"
 
 
-def test_interruption_leaves_initial_state(tmp_path, settings, cases, monkeypatch):
+def test_interruption_persists_safety_abort(tmp_path, settings, cases, monkeypatch):
     private = setup_run(settings, tmp_path)
     monkeypatch.setattr(harness, "inspect_image", lambda _: identity())
     def interrupt(*args):
@@ -514,8 +517,13 @@ def test_interruption_leaves_initial_state(tmp_path, settings, cases, monkeypatc
     with pytest.raises(KeyboardInterrupt):
         harness.run_benchmark(settings, (cases["R01"],), metadata(), private)
     state = json.loads((settings.output_dir / "run_state.json").read_text())
-    assert state["status"] == "incomplete"
-    assert state["all_outcomes_successful"] is None
+    assert state["status"] == "safety_aborted"
+    assert state["all_outcomes_successful"] is False
+    assert state["orchestration_complete"] is False
+    assert state["stop_reason"] == "interrupted_cleanup_unconfirmed"
+    rows = [json.loads(line) for line in (settings.output_dir / "measurements.jsonl").read_text().splitlines()]
+    assert rows == []  # No CLI was started by the mocked interruption.
+    assert state["expected_configuration_count"] == 3
 
 
 @pytest.mark.parametrize("rows", [
@@ -589,13 +597,16 @@ def test_public_and_private_run_association(tmp_path, cases, monkeypatch):
 
 def test_interrupted_cli_is_stopped(tmp_path, monkeypatch):
     process = Mock(pid=123)
-    process.wait.side_effect = [KeyboardInterrupt(), 0, 0]
+    process.wait.side_effect = [KeyboardInterrupt(), 0]
     monkeypatch.setattr(harness.subprocess, "Popen", Mock(return_value=process))
     kill = Mock()
     monkeypatch.setattr(harness.os, "killpg", kill)
-    with pytest.raises(KeyboardInterrupt):
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=True))
+    with pytest.raises(harness.BenchmarkInterrupted) as error:
         harness.execute_cli(["cli"], tmp_path, 10)
-    assert kill.call_count == 2
+    assert error.value.cleanup_confirmed is True
+    process.send_signal.assert_called_once_with(harness.signal.SIGINT)
+    kill.assert_not_called()
 
 
 def test_successful_measurement_binds_exact_artifact_bytes(tmp_path, settings, cases, monkeypatch):
@@ -623,3 +634,244 @@ def test_unavailable_artifacts_have_null_hashes(tmp_path, settings, cases, monke
     rows = [json.loads(line) for line in (settings.output_dir / "measurements.jsonl").read_text().splitlines()]
     assert all(row[k] is None for row in rows
                for k in ("original_sha256", "reduced_sha256", "report_sha256"))
+
+
+def test_interrupt_preserves_completed_measurements_and_reports_progress(tmp_path, settings, cases, monkeypatch, capsys):
+    private = setup_run(settings, tmp_path)
+    monkeypatch.setattr(harness, "inspect_image", lambda _: identity())
+    calls = []
+    normal = fake_executor(cases["R01"], calls)
+    def execute(arguments, work, timeout):
+        if work.name == "B":
+            raise harness.BenchmarkInterrupted(True, 1.25)
+        return normal(arguments, work, timeout)
+    monkeypatch.setattr(harness, "execute_cli", execute)
+    with pytest.raises(KeyboardInterrupt):
+        harness.run_benchmark(settings, (cases["R01"],), metadata(), private)
+    rows = [json.loads(line) for line in (settings.output_dir / "measurements.jsonl").read_text().splitlines()]
+    assert [r["benchmark_status"] for r in rows] == ["complete", "interrupted"]
+    assert rows[1]["cleanup_confirmed"] is True
+    assert rows[1]["distill_status"] is None
+    state = json.loads((settings.output_dir / "run_state.json").read_text())
+    assert state["status"] == "safety_aborted" and not state["orchestration_complete"]
+    assert state["stop_reason"] == "interrupted_cleanup_confirmed"
+    output = capsys.readouterr().err
+    assert "[1/3] R01 repetition=1 config=A cache=disabled COMPLETE" in output
+    assert "[2/3] R01 repetition=1 config=B cache=cold INTERRUPTED elapsed=1.2s" in output
+    assert str(tmp_path) not in output and cases["R01"].oracle not in output
+    assert len(calls) == 1
+
+
+def test_progress_flushes_and_counts_skips(tmp_path, settings, cases, monkeypatch, capsys):
+    private = setup_run(settings, tmp_path)
+    monkeypatch.setattr(harness, "inspect_image", lambda _: identity())
+    def fail(*args):
+        return harness.Invocation(None, 2.5, True, False)
+    monkeypatch.setattr(harness, "execute_cli", fail)
+    assert not harness.run_benchmark(settings, (cases["R01"],), metadata(), private)
+    output = capsys.readouterr().err
+    assert "[1/3] R01 repetition=1 config=A cache=disabled OUTER_TIMEOUT elapsed=2.5s" in output
+    assert "[2/3] R01 repetition=1 config=B cache=cold SKIPPED" in output
+    from unittest.mock import patch
+    with patch("builtins.print") as printer:
+        harness.progress(1, 3, "R01", 1, "A", "START")
+    assert printer.call_args.kwargs["flush"] is True
+
+
+def test_forced_stop_never_confirms_cleanup(tmp_path, monkeypatch):
+    process = Mock(pid=123)
+    process.wait.side_effect = [subprocess.TimeoutExpired("cli", 35),
+                                subprocess.TimeoutExpired("cli", 2), 0]
+    kill = Mock()
+    monkeypatch.setattr(harness.os, "killpg", kill)
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=True))
+    assert harness._stop_cli(process, tmp_path) is False
+    assert [call.args[1] for call in kill.call_args_list] == [harness.signal.SIGTERM, harness.signal.SIGKILL]
+
+
+def test_graceful_stop_requires_cleanup_evidence(tmp_path, monkeypatch):
+    process = Mock(pid=123)
+    process.wait.return_value = 0
+    kill = Mock()
+    monkeypatch.setattr(harness.os, "killpg", kill)
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=False))
+    assert harness._stop_cli(process, tmp_path) is False
+    process.send_signal.assert_called_once_with(harness.signal.SIGINT)
+    kill.assert_not_called()
+
+
+def test_progress_does_not_change_recorded_minimization_time(tmp_path, settings, cases, monkeypatch):
+    private = setup_run(settings, tmp_path)
+    monkeypatch.setattr(harness, "inspect_image", lambda _: identity())
+    normal = fake_executor(cases["R01"], [])
+    def execute(arguments, work, timeout):
+        result = normal(arguments, work, timeout)
+        return harness.Invocation(result.exit_code, 12.75, result.outer_timeout, result.cleanup_confirmed)
+    monkeypatch.setattr(harness, "execute_cli", execute)
+    assert harness.run_benchmark(settings, (cases["R01"],), metadata(), private)
+    rows = [json.loads(line) for line in (settings.output_dir / "measurements.jsonl").read_text().splitlines()]
+    assert all(row["benchmark_status"] == "complete" and row["minimization_seconds"] == 12.75
+               for row in rows)
+
+
+def test_repeated_interrupts_do_not_abandon_escalation(tmp_path, monkeypatch):
+    import signal
+    previous = signal.getsignal(signal.SIGINT)
+    process = Mock(pid=123)
+    def wait(timeout):
+        signal.raise_signal(signal.SIGINT)
+        raise subprocess.TimeoutExpired("cli", timeout)
+    process.wait.side_effect = wait
+    kill = Mock()
+    monkeypatch.setattr(harness.os, "killpg", kill)
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=True))
+    assert harness._stop_cli(process, tmp_path) is False
+    assert [call.args[1] for call in kill.call_args_list] == [signal.SIGTERM, signal.SIGKILL]
+    assert signal.getsignal(signal.SIGINT) == previous
+
+
+def test_cli_startup_interrupt_keeps_process_owned(tmp_path, monkeypatch):
+    import signal
+    previous = signal.getsignal(signal.SIGINT)
+    process = Mock(pid=123)
+    process.wait.return_value = 0
+    def spawn(*args, **kwargs):
+        signal.raise_signal(signal.SIGINT)
+        return process
+    monkeypatch.setattr(harness.subprocess, "Popen", spawn)
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=False))
+    with pytest.raises(harness.BenchmarkInterrupted) as error:
+        harness.execute_cli(["cli"], tmp_path, 10)
+    assert error.value.started and not error.value.cleanup_confirmed
+    process.send_signal.assert_called_once_with(signal.SIGINT)
+    assert signal.getsignal(signal.SIGINT) == previous
+
+
+def test_unexpected_exit_cannot_confirm_cleanup(tmp_path, monkeypatch):
+    process = Mock(pid=123)
+    process.wait.return_value = -harness.signal.SIGKILL
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=True))
+    assert harness._stop_cli(process, tmp_path) is False
+
+
+@pytest.mark.parametrize("stage", ["image", "artifact"])
+def test_interrupt_outside_cli_persists_abort(tmp_path, settings, cases, monkeypatch, stage):
+    private = setup_run(settings, tmp_path)
+    calls = []
+    normal = fake_executor(cases["R01"], calls)
+    monkeypatch.setattr(harness, "execute_cli", normal)
+    inspections = []
+    def inspect(_):
+        inspections.append(1)
+        if stage == "image" and len(inspections) == 3:
+            raise KeyboardInterrupt
+        return identity()
+    monkeypatch.setattr(harness, "inspect_image", inspect)
+    classify = harness.classify_invocation
+    def classify_or_interrupt(case, config, work, invocation):
+        if stage == "artifact" and config == "B":
+            raise KeyboardInterrupt
+        return classify(case, config, work, invocation)
+    monkeypatch.setattr(harness, "classify_invocation", classify_or_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        harness.run_benchmark(settings, (cases["R01"],), metadata(), private)
+    state = json.loads((settings.output_dir / "run_state.json").read_text())
+    rows = [json.loads(line) for line in (settings.output_dir / "measurements.jsonl").read_text().splitlines()]
+    assert state["status"] == "safety_aborted" and not state["orchestration_complete"]
+    assert [(r["configuration"], r["benchmark_status"]) for r in rows] == [("A", "complete")]
+    assert len(calls) == (1 if stage == "image" else 2)
+
+
+def test_partial_measurement_write_rolls_back(tmp_path):
+    path = tmp_path / "measurements.jsonl"
+    with path.open("w+") as stream:
+        harness.append_measurement(stream, {"configuration": "A"})
+        class PartialWrite:
+            def __getattr__(self, name):
+                return getattr(stream, name)
+            def write(self, data):
+                stream.write(data[:5])
+                raise KeyboardInterrupt
+        with pytest.raises(KeyboardInterrupt):
+            harness.append_measurement(PartialWrite(), {"configuration": "B"})
+    assert [json.loads(line) for line in path.read_text().splitlines()] == [{"configuration": "A"}]
+
+
+def test_signal_during_measurement_commit_leaves_one_complete_record(tmp_path):
+    import signal
+    path = tmp_path / "measurements.jsonl"
+    previous = signal.getsignal(signal.SIGINT)
+    with path.open("w+") as stream:
+        class InterruptedWrite:
+            def __getattr__(self, name):
+                return getattr(stream, name)
+            def write(self, data):
+                signal.raise_signal(signal.SIGINT)
+                return stream.write(data)
+        with pytest.raises(KeyboardInterrupt):
+            harness.append_measurement(InterruptedWrite(), {"configuration": "A"})
+    assert [json.loads(line) for line in path.read_text().splitlines()] == [{"configuration": "A"}]
+    assert signal.getsignal(signal.SIGINT) == previous
+
+
+def test_interrupt_during_persistence_preserves_prior_identity(tmp_path, settings, cases, monkeypatch):
+    private = setup_run(settings, tmp_path)
+    monkeypatch.setattr(harness, "inspect_image", lambda _: identity())
+    monkeypatch.setattr(harness, "execute_cli", fake_executor(cases["R01"], []))
+    append = harness.append_measurement
+    def interrupt_second(stream, record):
+        if record["configuration"] == "B":
+            class PartialWrite:
+                def __getattr__(self, name):
+                    return getattr(stream, name)
+                def write(self, data):
+                    stream.write(data[:10])
+                    raise KeyboardInterrupt
+            return append(PartialWrite(), record)
+        return append(stream, record)
+    monkeypatch.setattr(harness, "append_measurement", interrupt_second)
+    with pytest.raises(KeyboardInterrupt):
+        harness.run_benchmark(settings, (cases["R01"],), metadata(), private)
+    rows = [json.loads(line) for line in (settings.output_dir / "measurements.jsonl").read_text().splitlines()]
+    assert [(r["case_id"], r["repetition"], r["configuration"]) for r in rows] == [("R01", 1, "A")]
+    state = json.loads((settings.output_dir / "run_state.json").read_text())
+    assert state["status"] == "safety_aborted" and not state["orchestration_complete"]
+
+
+def test_first_interrupt_during_timeout_cleanup_is_not_swallowed(tmp_path, monkeypatch):
+    import signal
+    process = Mock(pid=123)
+    def wait(timeout):
+        if timeout == 1:
+            raise subprocess.TimeoutExpired("cli", timeout)
+        signal.raise_signal(signal.SIGINT)
+        return 0
+    process.wait.side_effect = wait
+    monkeypatch.setattr(harness.subprocess, "Popen", Mock(return_value=process))
+    monkeypatch.setattr(harness, "cleanup_recorded_experiments", Mock(return_value=True))
+    previous = signal.getsignal(signal.SIGINT)
+    with pytest.raises(harness.BenchmarkInterrupted):
+        harness.execute_cli(["cli"], tmp_path, 1)
+    assert signal.getsignal(signal.SIGINT) == previous
+
+
+def test_interrupt_during_failed_cli_spawn_aborts_run(tmp_path, settings, cases, monkeypatch):
+    import signal
+    private = setup_run(settings, tmp_path)
+    previous = signal.getsignal(signal.SIGINT)
+    monkeypatch.setattr(harness, "inspect_image", lambda _: identity())
+    spawn = Mock()
+    def fail_spawn(*args, **kwargs):
+        spawn(*args, **kwargs)
+        signal.raise_signal(signal.SIGINT)
+        raise OSError("spawn failed")
+    monkeypatch.setattr(harness.subprocess, "Popen", fail_spawn)
+    with pytest.raises(harness.BenchmarkInterrupted) as caught:
+        harness.run_benchmark(settings, (cases["R01"],), metadata(), private)
+    assert isinstance(caught.value.__cause__, KeyboardInterrupt)
+    assert isinstance(caught.value.__cause__.__cause__, OSError)
+    assert spawn.call_count == 1
+    state = json.loads((settings.output_dir / "run_state.json").read_text())
+    assert state["status"] == "safety_aborted" and not state["orchestration_complete"]
+    assert (settings.output_dir / "measurements.jsonl").read_text() == ""
+    assert signal.getsignal(signal.SIGINT) == previous

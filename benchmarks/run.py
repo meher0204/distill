@@ -34,6 +34,8 @@ from distill.history import parse_history_records
 from distill.replay import (
     DEFAULT_CPU_LIMIT, DEFAULT_MAX_LOG_BYTES, DEFAULT_MAX_OUTPUT_BYTES,
     DEFAULT_MEMORY_LIMIT, DEFAULT_PIDS_LIMIT, DEFAULT_WORKING_DIRECTORY,
+    CLEANUP_JOURNAL_ENV, ProcessReapError, cleanup_recorded_experiments, defer_sigint, interrupt_scope,
+    run_owned_command,
 )
 
 CONTAINER_USER = "65534:65534"
@@ -106,9 +108,8 @@ def _safe_version(value: object) -> str:
 
 def _command_output(arguments: list[str]) -> str:
     try:
-        result = subprocess.run(arguments, cwd=ROOT, shell=False, capture_output=True,
-                                text=True, timeout=20, check=False)
-    except (OSError, subprocess.TimeoutExpired, UnicodeError) as error:
+        result = run_owned_command(arguments, cwd=ROOT, timeout=20)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError, ProcessReapError) as error:
         raise BenchmarkError("Environment inspection command failed.") from error
     if result.returncode:
         raise BenchmarkError("Environment inspection command failed.")
@@ -184,6 +185,17 @@ class Invocation:
     cleanup_confirmed: bool | None
 
 
+class BenchmarkInterrupted(KeyboardInterrupt):
+    def __init__(self, cleanup_confirmed: bool, seconds: float, started: bool = True):
+        super().__init__()
+        self.cleanup_confirmed = cleanup_confirmed
+        self.seconds = seconds
+        self.started = started
+
+
+CLI_INTERRUPT_GRACE_SECONDS = 35
+
+
 def private_directory(path: Path, *, exclusive: bool = False) -> None:
     """Create missing components privately; never chmod an existing directory."""
     try:
@@ -216,45 +228,75 @@ def private_file(path: Path, mode: str = "xb"):
     return stream
 
 
+@interrupt_scope()
 def execute_cli(arguments: list[str], work: Path, outer_timeout: float) -> Invocation:
     """Keep raw CLI output in the private workspace, never in public results."""
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT / "src")
+    journal = work / "cleanup-journal"
+    private_directory(journal, exclusive=True)
+    env[CLEANUP_JOURNAL_ENV] = str(journal)
     start = time.perf_counter()
     with private_file(work / "stdout.txt") as stdout, private_file(work / "stderr.txt") as stderr:
+        process = None
         try:
-            process = subprocess.Popen(arguments, cwd=ROOT, env=env, shell=False,
-                                       stdout=stdout, stderr=stderr, start_new_session=True)
-        except OSError:
-            return Invocation(None, time.perf_counter() - start, False, False)
-        try:
+            with defer_sigint():
+                process = subprocess.Popen(arguments, cwd=ROOT, env=env, shell=False,
+                                           stdout=stdout, stderr=stderr, start_new_session=True)
             code = process.wait(timeout=outer_timeout)
             return Invocation(code, time.perf_counter() - start, False, None)
         except subprocess.TimeoutExpired:
-            _stop_cli(process)
-            return Invocation(None, time.perf_counter() - start, True, False)
+            try:
+                confirmed = _stop_cli(process, work) if process is not None else False
+            except KeyboardInterrupt as error:
+                raise BenchmarkInterrupted(False, time.perf_counter() - start,
+                                           process is not None) from error
+            return Invocation(None, time.perf_counter() - start, True, confirmed)
+        except KeyboardInterrupt as error:
+            confirmed = _stop_cli(process, work) if process is not None else False
+            raise BenchmarkInterrupted(confirmed, time.perf_counter() - start, process is not None) from error
+        except OSError:
+            if process is None:
+                return Invocation(None, time.perf_counter() - start, False, False)
+            _stop_cli(process, work)
+            raise
         except BaseException:
-            # The CLI is in a separate session and will not receive the
-            # terminal's interrupt automatically.
-            _stop_cli(process)
+            if process is not None:
+                _stop_cli(process, work)
             raise
 
 
-def _stop_cli(process: subprocess.Popen) -> None:
-    # Stopping the CLI does not establish Docker container cleanup.
+@defer_sigint(raise_pending=False)
+def _stop_cli(process: subprocess.Popen, work: Path) -> bool:
+    """Let Python unwind first. Escalation leaves creation state uncertain."""
+    graceful = False
     try:
-        os.killpg(process.pid, signal.SIGTERM)
-        process.wait(timeout=2)
-    except (ProcessLookupError, subprocess.TimeoutExpired):
-        pass
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
+        process.send_signal(signal.SIGINT)
+        code = process.wait(timeout=CLI_INTERRUPT_GRACE_SECONDS)
+        graceful = code in (0, -signal.SIGINT, 128 + signal.SIGINT)
     except ProcessLookupError:
-        pass
-    try:
-        process.wait(timeout=2)
+        graceful = False
     except subprocess.TimeoutExpired:
-        pass
+        terminated = False
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=2)
+            terminated = True
+        except ProcessLookupError:
+            terminated = True
+        except subprocess.TimeoutExpired:
+            pass
+        if not terminated:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+    cleaned = cleanup_recorded_experiments(work / "cleanup-journal")
+    return graceful and cleaned
 
 
 def _private_text(path: Path, limit: int = 128 * 1024) -> str:
@@ -563,13 +605,57 @@ def private_manifest(run_id: str, cases: tuple[BenchmarkCase, ...], repetitions:
 
 
 def append_measurement(stream, record: dict) -> None:
-    stream.write(json.dumps(record, sort_keys=True, allow_nan=False) + "\n")
-    stream.flush()
-    os.fsync(stream.fileno())
+    data = json.dumps(record, sort_keys=True, allow_nan=False) + "\n"
+    with defer_sigint():
+        offset = stream.tell()
+        try:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            # Preserve the preceding complete records on a failed write.
+            stream.seek(offset)
+            stream.truncate()
+            stream.flush()
+            os.fsync(stream.fileno())
+            raise
+
+
+def progress(position, total, case_id, repetition, config, outcome, seconds=None):
+    cache = {"A": "disabled", "B": "cold", "C": "warm"}[config]
+    elapsed = "" if seconds is None else f" elapsed={seconds:.1f}s"
+    print(f"[{position}/{total}] {case_id} repetition={repetition} "
+          f"config={config} cache={cache} {outcome}{elapsed}", file=sys.stderr, flush=True)
 
 
 def run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
                   metadata: dict, private_root: Path) -> bool:
+    try:
+        with interrupt_scope():
+            return _run_benchmark(args, cases, metadata, private_root)
+    except KeyboardInterrupt as error:
+        with defer_sigint(raise_pending=False):
+            state_path = args.output_dir / "run_state.json"
+            expected = expected_identities(cases, args.repetitions)
+            state = {"schema_version": 1, "run_id": metadata.get("run_id"),
+                     "expected_configuration_count": len(expected),
+                     "expected_configurations": expected}
+            if state_path.is_file():
+                try:
+                    state.update(json.loads(state_path.read_text(encoding="utf-8")))
+                except (ValueError, OSError):
+                    pass
+            confirmed = getattr(error, "cleanup_confirmed", False) is True
+            state.update(status="safety_aborted", orchestration_complete=False,
+                         all_outcomes_successful=False,
+                         stop_reason=("interrupted_cleanup_confirmed" if confirmed
+                                      else "interrupted_cleanup_unconfirmed"))
+            _replace_state(state_path, state)
+        raise
+
+
+def _run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
+                   metadata: dict, private_root: Path) -> bool:
     """Run a preflighted benchmark, recording failures and skips as well as successes."""
     identity = ImageIdentity(metadata["image_id"], metadata["image_platform"])
     ok = True
@@ -580,7 +666,8 @@ def run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
              "expected_configurations": expected, "orchestration_complete": False,
              "all_outcomes_successful": None, "stop_reason": None}
     state_path = args.output_dir / "run_state.json"
-    _write_json(state_path, state)
+    _replace_state(state_path, state)
+    position = 0
     with private_file(args.output_dir / "measurements.jsonl", "w") as results:
         for repetition in range(1, args.repetitions + 1):
             for case in cases:
@@ -592,6 +679,7 @@ def run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
                 cache = base / "cache.sqlite3"
                 cold_complete = False
                 for config in configuration_order(repetition):
+                    position += 1
                     record = empty_record(case, config, repetition)
                     record["run_id"] = metadata["run_id"]
                     reason = stop_reason
@@ -602,7 +690,9 @@ def run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
                     if reason:
                         record.update(benchmark_status="skipped", failure_reason=reason)
                         append_measurement(results, record)
+                        progress(position, len(expected), case.id, repetition, config, "SKIPPED")
                         continue
+                    progress(position, len(expected), case.id, repetition, config, "START")
                     work = base / config
                     private_directory(work, exclusive=True)
                     try:
@@ -616,15 +706,30 @@ def run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
                                       failure_reason=stop_reason)
                         ok = False
                         append_measurement(results, record)
+                        progress(position, len(expected), case.id, repetition, config, "FAILED")
                         continue
                     if config == "B" and (cache.exists() or cache.is_symlink()):
                         record.update(benchmark_status="environment_failure", failure_reason="cold_cache_exists")
                         stop_reason = "cold_cache_exists"
                         ok = False
                         append_measurement(results, record)
+                        progress(position, len(expected), case.id, repetition, config, "FAILED")
                         continue
-                    invocation = execute_cli(cli_arguments(case, config, history, work, cache, args),
-                                             work, args.outer_timeout)
+                    try:
+                        invocation = execute_cli(cli_arguments(case, config, history, work, cache, args),
+                                                 work, args.outer_timeout)
+                    except KeyboardInterrupt as error:
+                        with defer_sigint(raise_pending=False):
+                            confirmed = getattr(error, "cleanup_confirmed", False) is True
+                            if getattr(error, "started", False):
+                                stop_reason = ("interrupted_cleanup_confirmed" if confirmed
+                                               else "interrupted_cleanup_unconfirmed")
+                                record.update(benchmark_status="interrupted", failure_reason=stop_reason,
+                                              cleanup_confirmed=confirmed)
+                                append_measurement(results, record)
+                                progress(position, len(expected), case.id, repetition, config, "INTERRUPTED",
+                                         getattr(error, "seconds", None))
+                        raise
                     record.update(minimization_seconds=invocation.seconds,
                                   cli_exit_status=invocation.exit_code)
                     # Distill publishes these into our new private directory. Its
@@ -643,7 +748,9 @@ def run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
                         except OSError:
                             record.update(benchmark_status="invalid_report", failure_reason="artifact_hash_failed")
                     if invocation.outer_timeout:
-                        stop_reason = "outer_timeout_cleanup_unconfirmed"
+                        stop_reason = ("outer_timeout_cleanup_confirmed" if invocation.cleanup_confirmed
+                                       else "outer_timeout_cleanup_unconfirmed")
+                        record["cleanup_confirmed"] = invocation.cleanup_confirmed is True
                     elif cleanup_evidence(work, invocation) is not True:
                         stop_reason = "container_cleanup_unconfirmed"
                         record["cleanup_confirmed"] = False
@@ -673,6 +780,9 @@ def run_benchmark(args: argparse.Namespace, cases: tuple[BenchmarkCase, ...],
                         for key in ("original_sha256", "reduced_sha256", "report_sha256"):
                             record[key] = None
                     append_measurement(results, record)
+                    progress(position, len(expected), case.id, repetition, config,
+                             "COMPLETE" if record["benchmark_status"] == "complete"
+                             else record["benchmark_status"].upper(), invocation.seconds)
     validate_measurements(args.output_dir / "measurements.jsonl", expected)
     state.update(status="safety_aborted" if stop_reason else "completed",
                  orchestration_complete=stop_reason is None,
