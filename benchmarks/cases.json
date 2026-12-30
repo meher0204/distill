@@ -1,0 +1,350 @@
+[
+  {
+    "id": "R01",
+    "category": "redundant_commands",
+    "purpose": "Remove repeated no-ops around an artifact.",
+    "history": [
+      "true",
+      "printf alpha > result",
+      "true",
+      "pwd > noise",
+      "true"
+    ],
+    "oracle": "test \"$(cat result)\" = alpha",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      2
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "R02",
+    "category": "redundant_commands",
+    "purpose": "Remove unrelated file creation.",
+    "history": [
+      "printf red > red",
+      "printf blue > blue",
+      "true",
+      "printf green > green"
+    ],
+    "oracle": "test \"$(cat blue)\" = blue",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      2
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "R03",
+    "category": "redundant_commands",
+    "purpose": "Remove an unrelated document preparation workflow.",
+    "history": [
+      "mkdir -p r03-notes",
+      "printf 'pear\\napple\\n' > r03-notes/raw",
+      "sort r03-notes/raw > r03-notes/sorted",
+      "cp r03-notes/sorted r03-notes/archive",
+      "printf 'draft' > r03-notes/status",
+      "wc -l < r03-notes/archive > r03-notes/count",
+      "printf 'north\\nsouth\\n' > r03-notes/regions",
+      "sort r03-notes/regions > r03-notes/index",
+      "printf done > /tmp/r03-result",
+      "cat r03-notes/status > r03-notes/summary",
+      "cp r03-notes/index r03-notes/index-copy",
+      "printf 'v1' > r03-notes/version",
+      "cat r03-notes/count r03-notes/version > r03-notes/manifest",
+      "test -f r03-notes/manifest",
+      "pwd > r03-notes/location",
+      "true"
+    ],
+    "oracle": "test \"$(cat /tmp/r03-result)\" = done",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      9
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "F01",
+    "category": "filesystem_dependencies",
+    "purpose": "Create a directory and input before copying.",
+    "history": [
+      "mkdir data",
+      "printf blue > data/input",
+      "cp data/input output",
+      "true"
+    ],
+    "oracle": "test \"$(cat output)\" = blue",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2,
+      3
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "F02",
+    "category": "filesystem_dependencies",
+    "purpose": "Combine two inputs while unrelated notes are prepared.",
+    "history": [
+      "mkdir -p f02",
+      "printf 'pear\\napple\\n' > f02/a",
+      "printf 'plum\\n' > f02/b",
+      "sort f02/a > f02/a.sorted",
+      "cat f02/a.sorted f02/b > f02/combined",
+      "cp f02/combined f02/staged",
+      "wc -l < f02/staged > f02/count",
+      "mkdir -p f02-notes",
+      "printf 'zebra\\nalpha\\n' > f02-notes/raw",
+      "sort f02-notes/raw > f02-notes/sorted",
+      "cp f02-notes/sorted f02-notes/archive",
+      "wc -l < f02-notes/raw > f02-notes/count",
+      "printf draft > f02-notes/status",
+      "cat f02-notes/status f02-notes/count > f02-notes/summary",
+      "pwd > f02-notes/location"
+    ],
+    "oracle": "test \"$(cat /tmp/f02/staged)\" = \"$(printf 'apple\\npear\\nplum')\" && test \"$(cat /tmp/f02/count)\" -eq 3",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "F03",
+    "category": "filesystem_dependencies",
+    "purpose": "Prepare source and destination directories for an artifact copy.",
+    "history": [
+      "mkdir -p f03/src",
+      "mkdir -p f03/dst",
+      "printf ready > f03/src/raw",
+      "tr a-z A-Z < f03/src/raw > f03/src/item",
+      "cp f03/src/item f03/dst/item",
+      "wc -c < f03/dst/item > f03/dst/size",
+      "mkdir -p f03-notes",
+      "printf 'beta\\nalpha\\n' > f03-notes/raw",
+      "sort f03-notes/raw > f03-notes/index",
+      "cp f03-notes/index f03-notes/archive",
+      "wc -l < f03-notes/raw > f03-notes/count",
+      "printf draft > f03-notes/status",
+      "cat f03-notes/status f03-notes/count > f03-notes/summary",
+      "pwd > f03-notes/location",
+      "test -f f03-notes/summary"
+    ],
+    "oracle": "test \"$(cat /tmp/f03/dst/item)\" = READY && test \"$(cat /tmp/f03/dst/size)\" -eq 5",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "E01",
+    "category": "environment_variables",
+    "purpose": "Use an exported build mode in an artifact among other setup work.",
+    "history": [
+      "export DISTILL_MODE=release",
+      "mkdir -p e01-build",
+      "printf '%s' \"$DISTILL_MODE\" > e01-build/mode",
+      "cp e01-build/mode /tmp/e01-result",
+      "mkdir -p e01-notes",
+      "printf 'beta\\nalpha\\n' > e01-notes/raw",
+      "sort e01-notes/raw > e01-notes/index",
+      "cp e01-notes/index e01-notes/archive",
+      "wc -l < e01-notes/raw > e01-notes/count",
+      "printf draft > e01-notes/status",
+      "cat e01-notes/status e01-notes/count > e01-notes/summary",
+      "printf v1 > e01-notes/version",
+      "cat e01-notes/summary e01-notes/version > e01-notes/manifest",
+      "test -f e01-notes/manifest",
+      "pwd > e01-notes/location"
+    ],
+    "oracle": "test \"$(cat /tmp/e01-result)\" = release",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "E02",
+    "category": "environment_variables",
+    "purpose": "Check assignment and export into the oracle environment.",
+    "history": [
+      "DISTILL_MODE=blue",
+      "export DISTILL_MODE",
+      "true"
+    ],
+    "oracle": "test \"$DISTILL_MODE\" = blue",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "D01",
+    "category": "working_directory",
+    "purpose": "Require a relative directory change for the marker.",
+    "history": [
+      "mkdir work",
+      "cd work",
+      "printf ready > marker",
+      "true"
+    ],
+    "oracle": "test \"$(cat /tmp/work/marker)\" = ready",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2,
+      3
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "D02",
+    "category": "working_directory",
+    "purpose": "Navigate nested project directories after preparing unrelated notes.",
+    "history": [
+      "mkdir -p d02-notes",
+      "printf 'b\\na\\n' > d02-notes/raw",
+      "sort d02-notes/raw > d02-notes/index",
+      "cp d02-notes/index d02-notes/archive",
+      "wc -l < d02-notes/raw > d02-notes/count",
+      "printf draft > d02-notes/status",
+      "mkdir -p work/sub",
+      "cd work",
+      "printf ready > config",
+      "cd sub",
+      "cp ../config marker",
+      "cat /tmp/d02-notes/status /tmp/d02-notes/count > /tmp/d02-notes/summary",
+      "cp /tmp/d02-notes/summary /tmp/d02-notes/report",
+      "pwd > /tmp/d02-notes/location",
+      "printf v1 > /tmp/d02-notes/version",
+      "test -f /tmp/d02-notes/report"
+    ],
+    "oracle": "test \"$(cat /tmp/work/sub/marker)\" = ready",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "M01",
+    "category": "mixed_shell_state",
+    "purpose": "Source a container-created environment script and write a project artifact.",
+    "history": [
+      "printf 'export DISTILL_MODE=release' > /tmp/m01-env.sh",
+      "source /tmp/m01-env.sh",
+      "mkdir -p m01/project/build",
+      "cd m01/project",
+      "printf '%s' \"$DISTILL_MODE\" > build/mode",
+      "cp build/mode marker",
+      "mkdir -p /tmp/m01-notes",
+      "printf 'c\\na\\n' > /tmp/m01-notes/raw",
+      "sort /tmp/m01-notes/raw > /tmp/m01-notes/index",
+      "cp /tmp/m01-notes/index /tmp/m01-notes/archive",
+      "wc -l < /tmp/m01-notes/raw > /tmp/m01-notes/count",
+      "printf draft > /tmp/m01-notes/status",
+      "cat /tmp/m01-notes/status /tmp/m01-notes/count > /tmp/m01-notes/summary",
+      "printf 'one\\ntwo\\n' > /tmp/m01-notes/sections",
+      "cp /tmp/m01-notes/sections /tmp/m01-notes/sections-copy",
+      "test -f /tmp/m01-notes/summary",
+      "pwd > /tmp/m01-notes/location"
+    ],
+    "oracle": "test \"$(cat /tmp/m01/project/marker)\" = release",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "M02",
+    "category": "mixed_shell_state",
+    "purpose": "Use CDPATH and an exported mode together.",
+    "history": [
+      "mkdir -p base/project",
+      "export CDPATH=/tmp/base",
+      "cd project",
+      "export DISTILL_MODE=green",
+      "printf '%s' \"$DISTILL_MODE\" > marker",
+      "true"
+    ],
+    "oracle": "test \"$(cat /tmp/base/project/marker)\" = green",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "A01",
+    "category": "already_minimal",
+    "purpose": "Keep the only artifact-producing record.",
+    "history": [
+      "printf fixed > marker"
+    ],
+    "oracle": "test \"$(cat marker)\" = fixed",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [
+      1
+    ],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "Z01",
+    "category": "empty_solution",
+    "purpose": "The oracle passes in an untouched container.",
+    "history": [
+      "true",
+      "printf unused > noise",
+      "true"
+    ],
+    "oracle": "test -d /tmp",
+    "expected_status": "complete_1_minimal",
+    "expected_retained_lines": [],
+    "timeout_seconds": 60
+  },
+  {
+    "id": "I01",
+    "category": "infrastructure_timeout",
+    "purpose": "An oracle exceeding the replay timeout must prevent publication.",
+    "history": [
+      "true"
+    ],
+    "oracle": "printf 'bench_oracle_started\\n'; sleep 30",
+    "expected_status": "baseline_timeout",
+    "expected_retained_lines": null,
+    "timeout_seconds": 10
+  }
+]

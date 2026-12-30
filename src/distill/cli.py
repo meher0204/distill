@@ -34,7 +34,7 @@ from distill.runner import run_experiment
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="distill", description="Replay a command history in Docker.")
+    parser = argparse.ArgumentParser(prog="distill", description="Replay and minimize Bash command histories in Docker.")
     subparsers = parser.add_subparsers(dest="action", required=True)
     replay_parser = subparsers.add_parser("replay", help="run a history and verification command")
     replay_parser.add_argument("--cache", choices=("enabled", "disabled"), default="enabled", help="use exact-result cache when offline (default: enabled)")

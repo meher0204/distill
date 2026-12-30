@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import os
+import re
 import selectors
 import shlex
 import signal
 import subprocess
+import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +35,74 @@ CLEANUP_GRACE_SECONDS = 10
 LOG_FOOTER_RESERVE = 2048
 
 
+_deferred_sigint = None
+_interrupt_handler = None
+
+
+@contextmanager
+def interrupt_scope():
+    """Deliver the first SIGINT and suppress repeats while unwinding."""
+    global _interrupt_handler
+    if threading.current_thread() is not threading.main_thread() or _interrupt_handler is not None:
+        yield
+        return
+    previous = signal.getsignal(signal.SIGINT)
+    seen = False
+    def handle(signum, frame):
+        nonlocal seen
+        if not seen:
+            seen = True
+            raise KeyboardInterrupt
+    try:
+        signal.signal(signal.SIGINT, handle)
+        _interrupt_handler = handle
+        yield
+    finally:
+        try:
+            signal.signal(signal.SIGINT, previous)
+        finally:
+            _interrupt_handler = None
+
+
+@contextmanager
+def defer_sigint(*, raise_pending=True):
+    """Defer terminal interrupts across ownership transfer or bounded cleanup."""
+    global _deferred_sigint
+    if threading.current_thread() is not threading.main_thread() or _deferred_sigint is not None:
+        yield
+        return
+    pending = []
+    previous = signal.getsignal(signal.SIGINT)
+    def remember(signum, frame):
+        pending.append(signum)
+    def deliver(*, operation_failed=False):
+        if previous is _interrupt_handler and previous is not None:
+            # The scope delivers the first interrupt and ignores subsequent ones.
+            previous(signal.SIGINT, None)
+        elif raise_pending or operation_failed:
+            raise KeyboardInterrupt
+    try:
+        try:
+            signal.signal(signal.SIGINT, remember)
+            _deferred_sigint = pending
+            yield
+        finally:
+            _deferred_sigint = None
+            signal.signal(signal.SIGINT, previous)
+    except BaseException as error:
+        if pending:
+            try:
+                deliver(operation_failed=True)
+            except KeyboardInterrupt as interrupt:
+                if isinstance(error, KeyboardInterrupt):
+                    raise error
+                raise interrupt from error
+        raise
+    else:
+        if pending:
+            deliver()
+
+
 @dataclass(frozen=True)
 class ReplayResult:
     passed: bool
@@ -50,6 +121,10 @@ class ReplayResult:
 
 
 class ReplayError(RuntimeError):
+    pass
+
+
+class ProcessReapError(ReplayError):
     pass
 
 
@@ -174,15 +249,30 @@ def read_history(path: Path) -> tuple[str, int]:
     return history, command_count
 
 
+@interrupt_scope()
+def run_owned_command(arguments, *, timeout, cwd=None):
+    """Run a captured command with interrupt-safe process ownership."""
+    process = None
+    try:
+        with defer_sigint():
+            process = subprocess.Popen(arguments, cwd=cwd, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, text=True, start_new_session=True)
+        stdout, stderr = process.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(arguments, process.returncode, stdout, stderr)
+    except BaseException as error:
+        if process is not None:
+            with defer_sigint(raise_pending=False):
+                try:
+                    _terminate_after_error(process, error)
+                finally:
+                    for stream in (process.stdout, process.stderr):
+                        if stream is not None:
+                            stream.close()
+        raise
+
+
 def _run_docker(arguments: list[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        arguments,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-        start_new_session=True,
-    )
+    return run_owned_command(arguments, timeout=timeout)
 
 
 def _container_ownership(container_name: str, experiment_id: str) -> str:
@@ -198,7 +288,7 @@ def _container_ownership(container_name: str, experiment_id: str) -> str:
             ],
             timeout=CLEANUP_GRACE_SECONDS,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, ProcessReapError):
         return "unknown"
     if inspected.returncode == 0:
         return "owned" if inspected.stdout.strip() == experiment_id else "other"
@@ -208,24 +298,110 @@ def _container_ownership(container_name: str, experiment_id: str) -> str:
     return "unknown"
 
 
+def _remove_owned_experiment(
+    identity: str, container_id: str | None = None, errors: list[str] | None = None
+) -> bool:
+    """Remove only the container whose full experiment label matches."""
+    def failed(detail: str) -> bool:
+        if errors is not None:
+            errors.append(detail[:512])
+        return False
+    if not re.fullmatch(r"[0-9a-f]{32}", identity):
+        return failed("Invalid experiment identity.")
+    if container_id is not None and not re.fullmatch(r"[0-9a-f]{64}", container_id):
+        return failed("Invalid container identity.")
+    try:
+        inspected = _run_docker(
+            ["docker", "inspect", "--format",
+             '{{.Id}} {{ index .Config.Labels "com.distill.experiment" }}',
+             container_id or f"distill-{identity[:12]}"],
+            timeout=CLEANUP_GRACE_SECONDS,
+        )
+        parts = inspected.stdout.strip().split()
+        # Missing is uncertain while a Docker create may still be in flight.
+        if (inspected.returncode != 0 or len(parts) != 2
+                or not re.fullmatch(r"[0-9a-f]{64}", parts[0]) or parts[1] != identity
+                or (container_id is not None and parts[0] != container_id)):
+            return failed(inspected.stderr.strip() or "Container ownership could not be confirmed.")
+        removed = _run_docker(["docker", "rm", "--force", parts[0]], timeout=CLEANUP_GRACE_SECONDS)
+        if removed.returncode != 0:
+            return failed(removed.stderr.strip() or removed.stdout.strip() or f"exit code {removed.returncode}")
+        return True
+    except (OSError, subprocess.TimeoutExpired, ProcessReapError) as error:
+        return failed(str(error))
+
+
+CLEANUP_JOURNAL_ENV = "DISTILL_BENCHMARK_CLEANUP_JOURNAL"
+
+
+def _journal_start(identity: str) -> Path | None:
+    directory = os.environ.get(CLEANUP_JOURNAL_ENV)
+    if not directory:
+        return None
+    path = Path(directory) / (identity + ".pending")
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        os.close(fd)
+    except OSError as error:
+        raise ReplayError("Could not record experiment cleanup ownership.") from error
+    return path
+
+
+def cleanup_recorded_experiments(journal: Path) -> bool:
+    """Use host-created ownership records only; container output is untrusted."""
+    try:
+        paths = list(journal.iterdir())
+        if not paths:
+            return False
+        pending = []
+        for path in paths:
+            if path.is_symlink() or not path.is_file() or not re.fullmatch(
+                    r"[0-9a-f]{32}\.(?:pending|clean)", path.name):
+                return False
+            if path.suffix == ".pending":
+                pending.append(path.stem)
+        # A pending entry can still have an unreaped Docker client or a
+        # delayed create. Remove positively owned containers where possible,
+        # but do not certify cleanup from a pending entry.
+        for identity in pending:
+            _remove_owned_experiment(identity)
+        return not pending
+    except OSError:
+        return False
+
+
+@defer_sigint(raise_pending=False)
 def _terminate_process_group(process: subprocess.Popen[bytes]) -> None:
     try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        process.wait()
-        return
-    deadline = time.monotonic() + 2
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            break
-        time.sleep(0.05)
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            process.wait(timeout=2)
+            return
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                break
+            time.sleep(0.05)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait(timeout=2)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ProcessReapError("Process termination or reaping could not be confirmed.") from error
+
+
+def _terminate_after_error(process, error: BaseException) -> None:
     try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    process.wait()
+        _terminate_process_group(process)
+    except ProcessReapError as cleanup_error:
+        if isinstance(error, KeyboardInterrupt):
+            raise error from cleanup_error
+        raise
 
 
+@interrupt_scope()
 def _run_docker_streaming(
     arguments: list[str],
     *,
@@ -234,32 +410,31 @@ def _run_docker_streaming(
     log: BoundedLog,
     max_output_bytes: int,
 ) -> int:
-    process = subprocess.Popen(
-        arguments,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
-    assert process.stdin is not None
-    assert process.stdout is not None
-    input_bytes = memoryview(input_text.encode("utf-8"))
-    input_offset = 0
-    selector = selectors.DefaultSelector()
-    os.set_blocking(process.stdin.fileno(), False)
-    os.set_blocking(process.stdout.fileno(), False)
-    selector.register(process.stdout, selectors.EVENT_READ, "output")
-    if input_bytes:
-        selector.register(process.stdin, selectors.EVENT_WRITE, "input")
-    else:
-        process.stdin.close()
-    deadline = time.monotonic() + timeout
-
+    process = None
+    selector = None
     try:
+        with defer_sigint():
+            process = subprocess.Popen(
+                arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        assert process.stdin is not None
+        assert process.stdout is not None
+        input_bytes = memoryview(input_text.encode("utf-8"))
+        input_offset = 0
+        selector = selectors.DefaultSelector()
+        os.set_blocking(process.stdin.fileno(), False)
+        os.set_blocking(process.stdout.fileno(), False)
+        selector.register(process.stdout, selectors.EVENT_READ, "output")
+        if input_bytes:
+            selector.register(process.stdin, selectors.EVENT_WRITE, "input")
+        else:
+            process.stdin.close()
+        deadline = time.monotonic() + timeout
+
         while selector.get_map() or process.poll() is None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                _terminate_process_group(process)
                 raise subprocess.TimeoutExpired(arguments, timeout)
             events = selector.select(min(remaining, 0.2))
             for key, _ in events:
@@ -278,17 +453,21 @@ def _run_docker_streaming(
                         selector.unregister(key.fileobj)
                         continue
                     log.write_output(chunk, max_output_bytes)
-        return process.wait()
-    except (OutputLimitExceeded, subprocess.TimeoutExpired, ReplayError, OSError):
-        _terminate_process_group(process)
+        return process.wait(timeout=2)
+    except BaseException as error:
+        if process is not None:
+            _terminate_after_error(process, error)
         raise
     finally:
-        selector.close()
-        for stream in (process.stdin, process.stdout):
-            if stream is not None and not stream.closed:
-                stream.close()
+        if selector is not None:
+            selector.close()
+        if process is not None:
+            for stream in (process.stdin, process.stdout):
+                if stream is not None and not stream.closed:
+                    stream.close()
 
 
+@interrupt_scope()
 def replay(
     *,
     history: str,
@@ -349,11 +528,16 @@ def replay(
     oracle_completed = False
     container_creation_attempted = False
     container_created = False
+    container_id = None
+    client_reap_uncertain = False
     error: str | None = None
     cleanup_succeeded = False
+    interrupted = False
+    journal_entry = None
     footer = ""
 
     try:
+        journal_entry = _journal_start(experiment_id)
         container_creation_attempted = True
         create_result = _run_docker(
             [
@@ -408,6 +592,11 @@ def replay(
             error = f"Docker could not start the experiment container: {create_result.stderr.strip()[:512]}"
         else:
             container_created = True
+            candidate_id = create_result.stdout.strip()
+            if re.fullmatch(r"[0-9a-f]{64}", candidate_id):
+                container_id = candidate_id
+            else:
+                raise ReplayError("Docker did not return a valid container identity.")
             verification = shlex.quote(verification_command)
             execution_history = history.replace("\r\n", "\n")
             script = (
@@ -433,7 +622,7 @@ def replay(
                             "docker",
                             "exec",
                             "-i",
-                            container_name,
+                            container_id,
                             "/bin/bash",
                             "--noprofile",
                             "--norc",
@@ -469,6 +658,10 @@ def replay(
                 except OutputLimitExceeded as limit_error:
                     output_limited = True
                     error = str(limit_error)
+    except KeyboardInterrupt as interrupt:
+        interrupted = True
+        client_reap_uncertain = isinstance(interrupt.__cause__, ProcessReapError)
+        error = "Experiment interrupted."
     except FileNotFoundError:
         error = "Docker executable was not found. Install Docker and ensure it is on PATH."
     except OSError as process_error:
@@ -476,47 +669,57 @@ def replay(
     except subprocess.TimeoutExpired:
         timed_out = True
         error = "Experiment timed out while starting the Docker container."
+    except ProcessReapError as reap_error:
+        client_reap_uncertain = True
+        error = str(reap_error)
     except ReplayError as log_error:
         error = str(log_error)
     finally:
-        if container_created:
-            try:
-                cleanup = _run_docker(
-                    ["docker", "rm", "--force", container_name],
-                    timeout=CLEANUP_GRACE_SECONDS,
-                )
-                cleanup_succeeded = cleanup.returncode == 0
+        with defer_sigint():
+            if interrupted and container_creation_attempted:
+                cleanup_succeeded = _remove_owned_experiment(experiment_id, container_id)
                 if not cleanup_succeeded:
-                    detail = (cleanup.stderr.strip() or cleanup.stdout.strip() or f"exit code {cleanup.returncode}")[:512]
-                    cleanup_message = f"Container cleanup failed or was unconfirmed: {detail}"
+                    error = f"{error}; Container cleanup could not be confirmed."
+            elif container_created:
+                cleanup_errors = []
+                cleanup_succeeded = (
+                    container_id is not None
+                    and _remove_owned_experiment(experiment_id, container_id, cleanup_errors)
+                )
+                if not cleanup_succeeded:
+                    cleanup_message = "Container cleanup failed or was unconfirmed."
+                    if cleanup_errors:
+                        cleanup_message += f" {cleanup_errors[0]}"
                     error = f"{error}; {cleanup_message}" if error else cleanup_message
-            except (OSError, subprocess.TimeoutExpired) as cleanup_error:
-                cleanup_message = f"Container cleanup failed or was unconfirmed: {cleanup_error}"
-                error = f"{error}; {cleanup_message}" if error else cleanup_message
-        elif container_creation_attempted:
-            ownership = _container_ownership(container_name, experiment_id)
-            if ownership == "owned":
-                try:
-                    cleanup = _run_docker(
-                        ["docker", "rm", "--force", container_name],
-                        timeout=CLEANUP_GRACE_SECONDS,
-                    )
-                    cleanup_succeeded = cleanup.returncode == 0
+            elif container_creation_attempted:
+                ownership = _container_ownership(container_name, experiment_id)
+                if ownership == "owned":
+                    cleanup_succeeded = _remove_owned_experiment(experiment_id)
                     if not cleanup_succeeded:
-                        detail = (cleanup.stderr.strip() or cleanup.stdout.strip() or f"exit code {cleanup.returncode}")[:512]
-                        cleanup_message = f"Container cleanup failed or was unconfirmed: {detail}"
+                        cleanup_message = "Container cleanup failed or was unconfirmed."
                         error = f"{error}; {cleanup_message}" if error else cleanup_message
-                except (OSError, subprocess.TimeoutExpired) as cleanup_error:
-                    cleanup_message = f"Container cleanup failed or was unconfirmed: {cleanup_error}"
+                elif ownership == "missing":
+                    # A timed-out or failed create may still be in flight at
+                    # the daemon. An absent name cannot confirm cleanup.
+                    cleanup_succeeded = False
+                elif ownership == "other":
+                    cleanup_message = "Generated container name belongs to another resource; it was left untouched."
                     error = f"{error}; {cleanup_message}" if error else cleanup_message
-            elif ownership == "missing":
-                cleanup_succeeded = True
-            elif ownership == "other":
-                cleanup_message = "Generated container name belongs to another resource; it was left untouched."
-                error = f"{error}; {cleanup_message}" if error else cleanup_message
-            else:
-                cleanup_message = "Container ownership could not be confirmed; cleanup was not attempted."
-                error = f"{error}; {cleanup_message}" if error else cleanup_message
+                else:
+                    cleanup_message = "Container ownership could not be confirmed; cleanup was not attempted."
+                    error = f"{error}; {cleanup_message}" if error else cleanup_message
+
+            if client_reap_uncertain:
+                cleanup_succeeded = False
+                cleanup_message = "Process termination or reaping could not be confirmed."
+                if not error or cleanup_message not in error:
+                    error = f"{error}; {cleanup_message}" if error else cleanup_message
+            if (journal_entry is not None and cleanup_succeeded
+                    and (container_created or interrupted)):
+                try:
+                    journal_entry.rename(journal_entry.with_suffix(".clean"))
+                except OSError:
+                    pass  # The pending entry keeps cleanup unconfirmed.
 
     duration = time.monotonic() - start_time
     passed = (
@@ -544,6 +747,8 @@ def replay(
         error = f"{error}; {log_message}" if error else log_message
         passed = False
         oracle_completed = False
+    if interrupted:
+        raise KeyboardInterrupt
     return ReplayResult(
         passed,
         exit_code,

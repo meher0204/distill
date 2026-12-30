@@ -31,9 +31,27 @@ class PrivateLogTests(unittest.TestCase):
     def mode(path: Path) -> int:
         return path.stat().st_mode & 0o777
 
-    @staticmethod
-    def docker_result() -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(["docker"], 0, "container-id\n", "")
+    def docker_responses(self, *, removal_failure=None):
+        """Simulate the run, ownership inspection and ID-based removal sequence."""
+        container_id = "a" * 64
+        identity = None
+
+        def respond(arguments, **kwargs):
+            nonlocal identity
+            if arguments[1] == "run":
+                identity = arguments[arguments.index("--label") + 1].split("=", 1)[1]
+                return subprocess.CompletedProcess(arguments, 0, container_id + "\n", "")
+            if arguments[1] == "inspect":
+                self.assertIsNotNone(identity)
+                self.assertEqual(arguments[-1], container_id)
+                return subprocess.CompletedProcess(arguments, 0, f"{container_id} {identity}\n", "")
+            if arguments[1:3] == ["rm", "--force"]:
+                self.assertIsNotNone(identity)
+                self.assertEqual(arguments[-1], container_id)
+                return removal_failure or subprocess.CompletedProcess(arguments, 0, container_id + "\n", "")
+            self.fail(f"Unexpected Docker command: {arguments[1]}")
+
+        return respond
 
     @staticmethod
     def successful_stream(arguments, *, timeout, input_text, log, max_output_bytes):
@@ -67,7 +85,7 @@ class PrivateLogTests(unittest.TestCase):
                 previous = os.umask(mask)
                 try:
                     with patch("distill.runner.resolve_image", return_value=self.image), patch(
-                        "distill.replay._run_docker", return_value=self.docker_result()
+                        "distill.replay._run_docker", side_effect=self.docker_responses()
                     ), patch("distill.replay._run_docker_streaming", side_effect=self.successful_stream) as stream:
                         fresh = self.experiment(log_dir)
                         cached = self.experiment(log_dir)
@@ -182,9 +200,8 @@ class PrivateLogTests(unittest.TestCase):
         self.assertIn("close failed", str(raised.exception))
 
     def test_cached_log_failure_does_not_return_cached_pass(self) -> None:
-        successful = subprocess.CompletedProcess(["docker"], 0, "", "")
         with patch("distill.runner.resolve_image", return_value=self.image), patch(
-            "distill.replay._run_docker", return_value=successful
+            "distill.replay._run_docker", side_effect=self.docker_responses()
         ), patch("distill.replay._run_docker_streaming", side_effect=self.successful_stream):
             self.assertTrue(self.experiment(self.root / "logs").passed)
         with patch("distill.runner.resolve_image", return_value=self.image), patch(
@@ -208,7 +225,7 @@ class PrivateLogTests(unittest.TestCase):
 
     def test_streaming_failure_cleans_container_and_is_not_cached(self) -> None:
         with patch("distill.runner.resolve_image", return_value=self.image), patch(
-            "distill.replay._run_docker", return_value=self.docker_result()
+            "distill.replay._run_docker", side_effect=self.docker_responses()
         ) as docker, patch("distill.replay._run_docker_streaming", side_effect=ReplayError("disk full")):
             result = self.experiment(self.root / "logs")
         self.assertFalse(result.passed)
@@ -221,7 +238,7 @@ class PrivateLogTests(unittest.TestCase):
     def test_streaming_cleanup_and_footer_failures_are_all_reported(self) -> None:
         cleanup_failure = subprocess.CompletedProcess(["docker", "rm"], 1, "", "daemon unavailable")
         with patch("distill.runner.resolve_image", return_value=self.image), patch(
-            "distill.replay._run_docker", side_effect=[self.docker_result(), cleanup_failure]
+            "distill.replay._run_docker", side_effect=self.docker_responses(removal_failure=cleanup_failure)
         ) as docker, patch("distill.replay._run_docker_streaming", side_effect=ReplayError("stream disk full")), \
             self.fail_footer_write():
             result = self.experiment(self.root / "logs")
@@ -235,7 +252,7 @@ class PrivateLogTests(unittest.TestCase):
 
     def test_footer_failure_cannot_pass_or_be_cached(self) -> None:
         with patch("distill.runner.resolve_image", return_value=self.image), patch(
-            "distill.replay._run_docker", return_value=self.docker_result()
+            "distill.replay._run_docker", side_effect=self.docker_responses()
         ), patch("distill.replay._run_docker_streaming", side_effect=self.successful_stream), self.fail_footer_write():
             result = self.experiment(self.root / "logs")
         self.assertFalse(result.passed)

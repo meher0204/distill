@@ -3,9 +3,29 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.venv/
+/build/
+/dist/
+.eggs/
 
 # macOS
 .DS_Store
 
 # Distill runtime
 .distill/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+.envrc
+.pypirc
+.netrc
+*.pem
+*.key
+
+# Private runtime data
+*.sqlite3
+*.sqlite3-*
+*.log
+distill-benchmark-*/

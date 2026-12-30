@@ -1,13 +1,19 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "distill"
-version = "0.1.0"
-description = "Experimentally replay shell histories in disposable containers"
+version = "1.0.0"
+description = "Minimize and verify Bash command histories in disposable Docker containers"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/meher0204/distill"
 
 [project.scripts]
 distill = "distill.cli:main"

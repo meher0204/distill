@@ -1,0 +1,1469 @@
+{
+  "outcome_consistency": [
+    {
+      "case_id": "A01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "A01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "A01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "D01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "D01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "D01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "D02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "D02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "D02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "E01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "E01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "E01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "E02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "E02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "E02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F03",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F03",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "F03",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "I01",
+      "minimized_histories_byte_identical": null,
+      "reduced_counts_agree": null,
+      "reduction_percentages_agree": null,
+      "repetition": 1,
+      "successful_configurations": 0,
+      "verification_outcomes_agree": null
+    },
+    {
+      "case_id": "I01",
+      "minimized_histories_byte_identical": null,
+      "reduced_counts_agree": null,
+      "reduction_percentages_agree": null,
+      "repetition": 2,
+      "successful_configurations": 0,
+      "verification_outcomes_agree": null
+    },
+    {
+      "case_id": "I01",
+      "minimized_histories_byte_identical": null,
+      "reduced_counts_agree": null,
+      "reduction_percentages_agree": null,
+      "repetition": 3,
+      "successful_configurations": 0,
+      "verification_outcomes_agree": null
+    },
+    {
+      "case_id": "M01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "M01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "M01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "M02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "M02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "M02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R02",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R03",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R03",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "R03",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "Z01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 1,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "Z01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 2,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    },
+    {
+      "case_id": "Z01",
+      "minimized_histories_byte_identical": true,
+      "reduced_counts_agree": true,
+      "reduction_percentages_agree": true,
+      "repetition": 3,
+      "successful_configurations": 3,
+      "verification_outcomes_agree": true
+    }
+  ],
+  "paired_speedups": [
+    {
+      "baseline": "A",
+      "comparison": "B",
+      "excluded_pair_count": 3,
+      "exclusion_reasons": {
+        "benchmark_expected_timeout": 3
+      },
+      "median_paired_speedup": 1.0022605332120573,
+      "valid_pair_count": 42
+    },
+    {
+      "baseline": "A",
+      "comparison": "C",
+      "excluded_pair_count": 3,
+      "exclusion_reasons": {
+        "benchmark_expected_timeout+benchmark_skipped": 3
+      },
+      "median_paired_speedup": 4.889951678133696,
+      "valid_pair_count": 42
+    },
+    {
+      "baseline": "B",
+      "comparison": "C",
+      "excluded_pair_count": 3,
+      "exclusion_reasons": {
+        "benchmark_expected_timeout+benchmark_skipped": 3
+      },
+      "median_paired_speedup": 4.805196407860835,
+      "valid_pair_count": 42
+    }
+  ],
+  "per_case": [
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 18,
+      "candidate_fresh_execution_attempts": 18,
+      "case_id": "R01",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.8977155410102569,
+      "median_minimization_seconds": 1.6506852919701487,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 1.6479418330127373,
+      "original_command_count": 5,
+      "reduced_command_count": 1,
+      "reduction_percent": 80.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 18,
+      "candidate_fresh_execution_attempts": 18,
+      "case_id": "R01",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.736908333026804,
+      "median_minimization_seconds": 1.698690749995876,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 1.6852563749998808,
+      "original_command_count": 5,
+      "reduced_command_count": 1,
+      "reduction_percent": 80.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 18,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 18,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "R01",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.4947785829426721,
+      "median_minimization_seconds": 0.4894825000083074,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 0.44098858401412144,
+      "original_command_count": 5,
+      "reduced_command_count": 1,
+      "reduction_percent": 80.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 12,
+      "candidate_fresh_execution_attempts": 12,
+      "case_id": "R02",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.2581299580051564,
+      "median_minimization_seconds": 1.2337527920026332,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 1.1913762910407968,
+      "original_command_count": 4,
+      "reduced_command_count": 1,
+      "reduction_percent": 75.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 12,
+      "candidate_fresh_execution_attempts": 12,
+      "case_id": "R02",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.2813976250472479,
+      "median_minimization_seconds": 1.2303478330140933,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 1.2271914589800872,
+      "original_command_count": 4,
+      "reduced_command_count": 1,
+      "reduction_percent": 75.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 12,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 12,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "R02",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.43770679202862084,
+      "median_minimization_seconds": 0.43321787496097386,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 0.4270420410321094,
+      "original_command_count": 4,
+      "reduced_command_count": 1,
+      "reduction_percent": 75.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 24,
+      "candidate_fresh_execution_attempts": 24,
+      "case_id": "R03",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 2.156702457985375,
+      "median_minimization_seconds": 2.154084582987707,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 2.1043177919927984,
+      "original_command_count": 16,
+      "reduced_command_count": 1,
+      "reduction_percent": 93.75,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 24,
+      "candidate_fresh_execution_attempts": 24,
+      "case_id": "R03",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 2.1263845000066794,
+      "median_minimization_seconds": 2.1186084169894457,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 2.0523003339767456,
+      "original_command_count": 16,
+      "reduced_command_count": 1,
+      "reduction_percent": 93.75,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 24,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 24,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "R03",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.5532380830263719,
+      "median_minimization_seconds": 0.5431218750309199,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 0.5389981250045821,
+      "original_command_count": 16,
+      "reduced_command_count": 1,
+      "reduction_percent": 93.75,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 36,
+      "candidate_fresh_execution_attempts": 36,
+      "case_id": "F01",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 3.094047042017337,
+      "median_minimization_seconds": 3.043996917025652,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 2.995949500007555,
+      "original_command_count": 4,
+      "reduced_command_count": 3,
+      "reduction_percent": 25.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 36,
+      "candidate_fresh_execution_attempts": 36,
+      "case_id": "F01",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 3.0598914159927517,
+      "median_minimization_seconds": 3.0028117920155637,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 2.9696492920047604,
+      "original_command_count": 4,
+      "reduced_command_count": 3,
+      "reduction_percent": 25.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 36,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 36,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "F01",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.6497897499939427,
+      "median_minimization_seconds": 0.642254917009268,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 0.60658041696297,
+      "original_command_count": 4,
+      "reduced_command_count": 3,
+      "reduction_percent": 25.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 102,
+      "candidate_fresh_execution_attempts": 102,
+      "case_id": "F02",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 8.066171459038742,
+      "median_minimization_seconds": 8.004989041015506,
+      "memo_reuse_count": 30,
+      "min_minimization_seconds": 7.961931958037894,
+      "original_command_count": 15,
+      "reduced_command_count": 7,
+      "reduction_percent": 53.333333333333336,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 102,
+      "candidate_fresh_execution_attempts": 102,
+      "case_id": "F02",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 8.264923333015759,
+      "median_minimization_seconds": 8.068205749965273,
+      "memo_reuse_count": 30,
+      "min_minimization_seconds": 7.998400417040102,
+      "original_command_count": 15,
+      "reduced_command_count": 7,
+      "reduction_percent": 53.333333333333336,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 102,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 102,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "F02",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.4393331669853069,
+      "median_minimization_seconds": 1.1643372080288827,
+      "memo_reuse_count": 30,
+      "min_minimization_seconds": 1.1616856249747798,
+      "original_command_count": 15,
+      "reduced_command_count": 7,
+      "reduction_percent": 53.333333333333336,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 78,
+      "candidate_fresh_execution_attempts": 78,
+      "case_id": "F03",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 6.446327166049741,
+      "median_minimization_seconds": 6.184321207983885,
+      "memo_reuse_count": 27,
+      "min_minimization_seconds": 6.131481458025519,
+      "original_command_count": 15,
+      "reduced_command_count": 6,
+      "reduction_percent": 60.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 78,
+      "candidate_fresh_execution_attempts": 78,
+      "case_id": "F03",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 6.317752083006781,
+      "median_minimization_seconds": 6.197586624999531,
+      "memo_reuse_count": 27,
+      "min_minimization_seconds": 6.13883920799708,
+      "original_command_count": 15,
+      "reduced_command_count": 6,
+      "reduction_percent": 60.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 78,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 78,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "F03",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.9598434580257162,
+      "median_minimization_seconds": 0.9549378340016119,
+      "memo_reuse_count": 27,
+      "min_minimization_seconds": 0.9465126250288449,
+      "original_command_count": 15,
+      "reduced_command_count": 6,
+      "reduction_percent": 60.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 54,
+      "candidate_fresh_execution_attempts": 54,
+      "case_id": "E01",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 4.436185833008494,
+      "median_minimization_seconds": 4.406553459004499,
+      "memo_reuse_count": 15,
+      "min_minimization_seconds": 4.394462625030428,
+      "original_command_count": 15,
+      "reduced_command_count": 4,
+      "reduction_percent": 73.33333333333333,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 54,
+      "candidate_fresh_execution_attempts": 54,
+      "case_id": "E01",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 4.46417166700121,
+      "median_minimization_seconds": 4.414124125032686,
+      "memo_reuse_count": 15,
+      "min_minimization_seconds": 4.406641333946027,
+      "original_command_count": 15,
+      "reduced_command_count": 4,
+      "reduction_percent": 73.33333333333333,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 54,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 54,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "E01",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.8071318329893984,
+      "median_minimization_seconds": 0.804606249963399,
+      "memo_reuse_count": 15,
+      "min_minimization_seconds": 0.7844820829923265,
+      "original_command_count": 15,
+      "reduced_command_count": 4,
+      "reduction_percent": 73.33333333333333,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 15,
+      "candidate_fresh_execution_attempts": 15,
+      "case_id": "E02",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.4840368750155903,
+      "median_minimization_seconds": 1.4816550409886986,
+      "memo_reuse_count": 0,
+      "min_minimization_seconds": 1.4643466669949703,
+      "original_command_count": 3,
+      "reduced_command_count": 2,
+      "reduction_percent": 33.333333333333336,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 15,
+      "candidate_fresh_execution_attempts": 15,
+      "case_id": "E02",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.5638389580417424,
+      "median_minimization_seconds": 1.4282444579876028,
+      "memo_reuse_count": 0,
+      "min_minimization_seconds": 1.421374333964195,
+      "original_command_count": 3,
+      "reduced_command_count": 2,
+      "reduction_percent": 33.333333333333336,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 15,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 15,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "E02",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.49014366703340784,
+      "median_minimization_seconds": 0.4352011669543572,
+      "memo_reuse_count": 0,
+      "min_minimization_seconds": 0.42956704198149964,
+      "original_command_count": 3,
+      "reduced_command_count": 2,
+      "reduction_percent": 33.333333333333336,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 36,
+      "candidate_fresh_execution_attempts": 36,
+      "case_id": "D01",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 3.22850050003035,
+      "median_minimization_seconds": 3.0525436669704504,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 3.0013237920356914,
+      "original_command_count": 4,
+      "reduced_command_count": 3,
+      "reduction_percent": 25.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 36,
+      "candidate_fresh_execution_attempts": 36,
+      "case_id": "D01",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 3.055003500019666,
+      "median_minimization_seconds": 3.0412990000331774,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 2.961738375015557,
+      "original_command_count": 4,
+      "reduced_command_count": 3,
+      "reduction_percent": 25.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 36,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 36,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "D01",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.6527907090494409,
+      "median_minimization_seconds": 0.6004830419551581,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 0.5821747499867342,
+      "original_command_count": 4,
+      "reduced_command_count": 3,
+      "reduction_percent": 25.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 75,
+      "candidate_fresh_execution_attempts": 75,
+      "case_id": "D02",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 6.549873124982696,
+      "median_minimization_seconds": 6.219520082988311,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 5.943429416976869,
+      "original_command_count": 16,
+      "reduced_command_count": 5,
+      "reduction_percent": 68.75,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 75,
+      "candidate_fresh_execution_attempts": 75,
+      "case_id": "D02",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 6.03026695898734,
+      "median_minimization_seconds": 6.020348833000753,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 5.959649458993226,
+      "original_command_count": 16,
+      "reduced_command_count": 5,
+      "reduction_percent": 68.75,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 75,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 75,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "D02",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.2178731249878183,
+      "median_minimization_seconds": 0.9755506659857929,
+      "memo_reuse_count": 18,
+      "min_minimization_seconds": 0.9529881670023315,
+      "original_command_count": 16,
+      "reduced_command_count": 5,
+      "reduction_percent": 68.75,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 132,
+      "candidate_fresh_execution_attempts": 132,
+      "case_id": "M01",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 10.2765287499642,
+      "median_minimization_seconds": 10.270258333999664,
+      "memo_reuse_count": 24,
+      "min_minimization_seconds": 10.194739458034746,
+      "original_command_count": 17,
+      "reduced_command_count": 6,
+      "reduction_percent": 64.70588235294117,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 132,
+      "candidate_fresh_execution_attempts": 132,
+      "case_id": "M01",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 10.94532016699668,
+      "median_minimization_seconds": 10.411758250033017,
+      "memo_reuse_count": 24,
+      "min_minimization_seconds": 10.227031541988254,
+      "original_command_count": 17,
+      "reduced_command_count": 6,
+      "reduction_percent": 64.70588235294117,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 132,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 132,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "M01",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 1.4397756669786759,
+      "median_minimization_seconds": 1.4125638750265352,
+      "memo_reuse_count": 24,
+      "min_minimization_seconds": 1.412558917014394,
+      "original_command_count": 17,
+      "reduced_command_count": 6,
+      "reduction_percent": 64.70588235294117,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 48,
+      "candidate_fresh_execution_attempts": 48,
+      "case_id": "M02",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 3.9875043340143748,
+      "median_minimization_seconds": 3.973625125014223,
+      "memo_reuse_count": 12,
+      "min_minimization_seconds": 3.84987325000111,
+      "original_command_count": 6,
+      "reduced_command_count": 5,
+      "reduction_percent": 16.666666666666668,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 48,
+      "candidate_fresh_execution_attempts": 48,
+      "case_id": "M02",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 3.9818641250021756,
+      "median_minimization_seconds": 3.938452625006903,
+      "memo_reuse_count": 12,
+      "min_minimization_seconds": 3.8565593330422416,
+      "original_command_count": 6,
+      "reduced_command_count": 5,
+      "reduction_percent": 16.666666666666668,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 48,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 48,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "M02",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.7446053749881685,
+      "median_minimization_seconds": 0.7052431249758229,
+      "memo_reuse_count": 12,
+      "min_minimization_seconds": 0.6950743750203401,
+      "original_command_count": 6,
+      "reduced_command_count": 5,
+      "reduction_percent": 16.666666666666668,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 3,
+      "candidate_fresh_execution_attempts": 3,
+      "case_id": "A01",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.5426519159809686,
+      "median_minimization_seconds": 0.5346001670113765,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 0.5324557920102961,
+      "original_command_count": 1,
+      "reduced_command_count": 1,
+      "reduction_percent": 0.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 3,
+      "candidate_fresh_execution_attempts": 3,
+      "case_id": "A01",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.5975144159747288,
+      "median_minimization_seconds": 0.5435714999912307,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 0.5372215420356952,
+      "original_command_count": 1,
+      "reduced_command_count": 1,
+      "reduction_percent": 0.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 3,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 3,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "A01",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.3860320830135606,
+      "median_minimization_seconds": 0.33452366600977257,
+      "memo_reuse_count": 3,
+      "min_minimization_seconds": 0.32824258296750486,
+      "original_command_count": 1,
+      "reduced_command_count": 1,
+      "reduction_percent": 0.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 3,
+      "candidate_fresh_execution_attempts": 3,
+      "case_id": "Z01",
+      "configuration": "A",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.5495303330244496,
+      "median_minimization_seconds": 0.5402247500023805,
+      "memo_reuse_count": 0,
+      "min_minimization_seconds": 0.5371879170415923,
+      "original_command_count": 3,
+      "reduced_command_count": 0,
+      "reduction_percent": 100.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 3,
+      "candidate_fresh_execution_attempts": 3,
+      "case_id": "Z01",
+      "configuration": "B",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.5464963340200484,
+      "median_minimization_seconds": 0.5448859169846401,
+      "memo_reuse_count": 0,
+      "min_minimization_seconds": 0.5414855420240201,
+      "original_command_count": 3,
+      "reduced_command_count": 0,
+      "reduction_percent": 100.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": 3,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 3,
+      "candidate_fresh_execution_attempts": 0,
+      "case_id": "Z01",
+      "configuration": "C",
+      "excluded_repetition_count": 0,
+      "exclusion_reasons": {},
+      "max_minimization_seconds": 0.38649175001773983,
+      "median_minimization_seconds": 0.3390727919759229,
+      "memo_reuse_count": 0,
+      "min_minimization_seconds": 0.33474795904476196,
+      "original_command_count": 3,
+      "reduced_command_count": 0,
+      "reduction_percent": 100.0,
+      "valid_repetition_count": 3,
+      "verification_outcomes": {
+        "passed": 3
+      }
+    },
+    {
+      "cache_hit_count": null,
+      "cache_hit_rate": null,
+      "candidate_callback_count": null,
+      "candidate_fresh_execution_attempts": null,
+      "case_id": "I01",
+      "configuration": "A",
+      "excluded_repetition_count": 3,
+      "exclusion_reasons": {
+        "benchmark_expected_timeout": 3
+      },
+      "max_minimization_seconds": null,
+      "median_minimization_seconds": null,
+      "memo_reuse_count": null,
+      "min_minimization_seconds": null,
+      "original_command_count": null,
+      "reduced_command_count": null,
+      "reduction_percent": null,
+      "valid_repetition_count": 0,
+      "verification_outcomes": {
+        "not_applicable": 3
+      }
+    },
+    {
+      "cache_hit_count": null,
+      "cache_hit_rate": null,
+      "candidate_callback_count": null,
+      "candidate_fresh_execution_attempts": null,
+      "case_id": "I01",
+      "configuration": "B",
+      "excluded_repetition_count": 3,
+      "exclusion_reasons": {
+        "benchmark_expected_timeout": 3
+      },
+      "max_minimization_seconds": null,
+      "median_minimization_seconds": null,
+      "memo_reuse_count": null,
+      "min_minimization_seconds": null,
+      "original_command_count": null,
+      "reduced_command_count": null,
+      "reduction_percent": null,
+      "valid_repetition_count": 0,
+      "verification_outcomes": {
+        "not_applicable": 3
+      }
+    },
+    {
+      "cache_hit_count": null,
+      "cache_hit_rate": null,
+      "candidate_callback_count": null,
+      "candidate_fresh_execution_attempts": null,
+      "case_id": "I01",
+      "configuration": "C",
+      "excluded_repetition_count": 3,
+      "exclusion_reasons": {
+        "benchmark_skipped": 3
+      },
+      "max_minimization_seconds": null,
+      "median_minimization_seconds": null,
+      "memo_reuse_count": null,
+      "min_minimization_seconds": null,
+      "original_command_count": null,
+      "reduced_command_count": null,
+      "reduction_percent": null,
+      "valid_repetition_count": 0,
+      "verification_outcomes": {
+        "not_applicable": 3
+      }
+    }
+  ],
+  "per_configuration": [
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 636,
+      "candidate_fresh_execution_attempts": 636,
+      "configuration": "A",
+      "excluded_repetition_count": 3,
+      "exclusion_reasons": {
+        "benchmark_expected_timeout": 3
+      },
+      "max_minimization_seconds": 10.2765287499642,
+      "median_minimization_seconds": 3.048270291998051,
+      "memo_reuse_count": 174,
+      "min_minimization_seconds": 0.5324557920102961,
+      "original_command_count": 5.5,
+      "reduced_command_count": 3.0,
+      "reduction_percent": 62.35294117647059,
+      "valid_repetition_count": 42,
+      "verification_outcomes": {
+        "not_applicable": 3,
+        "passed": 42
+      }
+    },
+    {
+      "cache_hit_count": 0,
+      "cache_hit_rate": 0.0,
+      "candidate_callback_count": 636,
+      "candidate_fresh_execution_attempts": 636,
+      "configuration": "B",
+      "excluded_repetition_count": 3,
+      "exclusion_reasons": {
+        "benchmark_expected_timeout": 3
+      },
+      "max_minimization_seconds": 10.94532016699668,
+      "median_minimization_seconds": 3.0220553960243706,
+      "memo_reuse_count": 174,
+      "min_minimization_seconds": 0.5372215420356952,
+      "original_command_count": 5.5,
+      "reduced_command_count": 3.0,
+      "reduction_percent": 62.35294117647059,
+      "valid_repetition_count": 42,
+      "verification_outcomes": {
+        "not_applicable": 3,
+        "passed": 42
+      }
+    },
+    {
+      "cache_hit_count": 636,
+      "cache_hit_rate": 1.0,
+      "candidate_callback_count": 636,
+      "candidate_fresh_execution_attempts": 0,
+      "configuration": "C",
+      "excluded_repetition_count": 3,
+      "exclusion_reasons": {
+        "benchmark_skipped": 3
+      },
+      "max_minimization_seconds": 1.4397756669786759,
+      "median_minimization_seconds": 0.624417666986119,
+      "memo_reuse_count": 174,
+      "min_minimization_seconds": 0.32824258296750486,
+      "original_command_count": 5.5,
+      "reduced_command_count": 3.0,
+      "reduction_percent": 62.35294117647059,
+      "valid_repetition_count": 42,
+      "verification_outcomes": {
+        "not_applicable": 3,
+        "passed": 42
+      }
+    }
+  ],
+  "run_id": "174b978786fa4419a2988bcad9abe787",
+  "schema_version": 1,
+  "settings_fingerprint": "b5f92fecad2e7af13598afc2036d3f1bd226b5cc4fb2128da8f9ff795085664e",
+  "verification_id": "928292b640034ddd96bc385ba0d4db61"
+}
