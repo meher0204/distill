@@ -1,0 +1,686 @@
+{
+  "all_outcomes_successful": true,
+  "expected_configuration_count": 135,
+  "expected_configurations": [
+    {
+      "case_id": "R01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "R01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "R01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "R02",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "R02",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "R02",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "R03",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "R03",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "R03",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "F01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "F01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "F01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "F02",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "F02",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "F02",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "F03",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "F03",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "F03",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "E01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "E01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "E01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "E02",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "E02",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "E02",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "D01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "D01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "D01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "D02",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "D02",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "D02",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "M01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "M01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "M01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "M02",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "M02",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "M02",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "A01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "A01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "A01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "I01",
+      "configuration": "A",
+      "repetition": 1
+    },
+    {
+      "case_id": "I01",
+      "configuration": "B",
+      "repetition": 1
+    },
+    {
+      "case_id": "I01",
+      "configuration": "C",
+      "repetition": 1
+    },
+    {
+      "case_id": "R01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "R01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "R01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "R02",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "R02",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "R02",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "R03",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "R03",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "R03",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "F01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "F01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "F01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "F02",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "F02",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "F02",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "F03",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "F03",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "F03",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "E01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "E01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "E01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "E02",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "E02",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "E02",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "D01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "D01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "D01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "D02",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "D02",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "D02",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "M01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "M01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "M01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "M02",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "M02",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "M02",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "A01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "A01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "A01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "I01",
+      "configuration": "B",
+      "repetition": 2
+    },
+    {
+      "case_id": "I01",
+      "configuration": "C",
+      "repetition": 2
+    },
+    {
+      "case_id": "I01",
+      "configuration": "A",
+      "repetition": 2
+    },
+    {
+      "case_id": "R01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "R01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "R01",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "R02",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "R02",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "R02",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "R03",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "R03",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "R03",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "F01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "F01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "F01",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "F02",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "F02",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "F02",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "F03",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "F03",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "F03",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "E01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "E01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "E01",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "E02",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "E02",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "E02",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "D01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "D01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "D01",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "D02",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "D02",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "D02",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "M01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "M01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "M01",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "M02",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "M02",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "M02",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "A01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "A01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "A01",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "Z01",
+      "configuration": "C",
+      "repetition": 3
+    },
+    {
+      "case_id": "I01",
+      "configuration": "A",
+      "repetition": 3
+    },
+    {
+      "case_id": "I01",
+      "configuration": "B",
+      "repetition": 3
+    },
+    {
+      "case_id": "I01",
+      "configuration": "C",
+      "repetition": 3
+    }
+  ],
+  "orchestration_complete": true,
+  "run_id": "174b978786fa4419a2988bcad9abe787",
+  "schema_version": 1,
+  "status": "completed",
+  "stop_reason": null
+}
