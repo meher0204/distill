@@ -40,6 +40,11 @@ class VerificationError(ValueError):
     """Input artifacts cannot support a trustworthy comparison."""
 
 
+# Offline reporting may read these published benchmark formats. Docker
+# verification still requires the exact version that produced the run.
+REPORT_SUPPORTED_VERSIONS = frozenset({"0.1.0", "1.0.0"})
+
+
 def read_json(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -100,6 +105,16 @@ def settings_hash(metadata: dict) -> str:
 
 
 def load_benchmark(results: Path):
+    """Load a benchmark for execution using the current Distill version."""
+    return _load_benchmark(results, for_report=False)
+
+
+def load_benchmark_for_report(results: Path):
+    """Load supported historical evidence for offline reporting only."""
+    return _load_benchmark(results, for_report=True)
+
+
+def _load_benchmark(results: Path, *, for_report: bool):
     metadata = read_json(results / "metadata.json")
     state = read_json(results / "run_state.json")
     try:
@@ -143,6 +158,12 @@ def load_benchmark(results: Path):
         if state.get("all_outcomes_successful") is not successful or state.get("stop_reason") is not None:
             raise VerificationError("Benchmark completion state disagrees with measurements.")
         settings = metadata["settings"]
+        recorded_version = metadata["distill_version"]
+        version_compatible = (
+            isinstance(recorded_version, str)
+            and (recorded_version in REPORT_SUPPORTED_VERSIONS if for_report
+                 else recorded_version == __version__)
+        )
         fixed = {
             "network": "disabled", "container_user": harness.CONTAINER_USER,
             "max_output_bytes": DEFAULT_MAX_OUTPUT_BYTES, "max_log_bytes": DEFAULT_MAX_LOG_BYTES,
@@ -156,7 +177,7 @@ def load_benchmark(results: Path):
                 or type(settings.get("outer_timeout_seconds")) not in (int, float)
                 or not math.isfinite(settings["outer_timeout_seconds"]) or settings["outer_timeout_seconds"] <= 0
                 or type(settings.get("max_experiments")) is not int or settings["max_experiments"] < 0
-                or metadata["distill_version"] != __version__
+                or not version_compatible
                 or not re.fullmatch(harness.IMAGE_PATTERN, metadata["image"])
                 or not re.fullmatch(r"sha256:[0-9a-f]{64}", metadata["image_id"])
                 or not re.fullmatch(r"linux/[A-Za-z0-9_]+", metadata["image_platform"])):

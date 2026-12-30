@@ -138,6 +138,53 @@ def test_join_and_serialization(benchmark_run, tmp_path, monkeypatch):
     assert r.main([str(results), "--verification-dir", str(verification), "--output-dir", str(out)]) == 2
 
 
+@pytest.mark.parametrize("recorded,installed", [
+    ("0.1.0", "0.1.0"), ("1.0.0", "1.0.0"), ("0.1.0", "1.0.0"),
+])
+def test_offline_reporting_supported_versions(benchmark_run, tmp_path, monkeypatch, recorded, installed):
+    results, _, meta, _ = benchmark_run
+    meta["distill_version"] = recorded
+    (results / "metadata.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(v, "__version__", recorded)
+    monkeypatch.setattr(v, "_replay", lambda text, case, *_: (
+        ("verified_oracle_failure", None, False)
+        if case.id in {"R01", "A01"} and not any(not x.is_blank for x in parse_history_records(text))
+        else ("verified_pass", None, False)))
+    verification = tmp_path / "verification"
+    v.verify_run(results, verification)
+    monkeypatch.setattr(v, "__version__", installed)
+    no_workspace = tmp_path / "empty-temp"
+    no_workspace.mkdir()
+    monkeypatch.setattr(r.tempfile, "gettempdir", lambda: str(no_workspace))
+    inspect = lambda *_: pytest.fail("Offline reporting must not inspect Docker")
+    monkeypatch.setattr(h, "inspect_image", inspect)
+    monkeypatch.setattr(v, "_replay", inspect)
+    output = tmp_path / "report"
+    assert r.main([str(results), "--verification-dir", str(verification), "--output-dir", str(output)]) == 0
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["settings_fingerprint"] == v.settings_hash(meta)
+    assert sum(x["valid_repetition_count"] for x in summary["per_configuration"]) == 9
+    assert (output / "summary.csv").is_file()
+
+
+def test_historical_reporting_still_rejects_changed_evidence(benchmark_run, tmp_path, monkeypatch):
+    results, _, meta, _ = benchmark_run
+    meta["distill_version"] = "0.1.0"
+    (results / "metadata.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(v, "__version__", "0.1.0")
+    monkeypatch.setattr(v, "_replay", lambda text, case, *_: (
+        ("verified_oracle_failure", None, False)
+        if case.id in {"R01", "A01"} and not any(not x.is_blank for x in parse_history_records(text))
+        else ("verified_pass", None, False)))
+    verification = tmp_path / "verification"
+    v.verify_run(results, verification)
+    monkeypatch.setattr(v, "__version__", "1.0.0")
+    meta["settings"]["max_experiments"] += 1
+    (results / "metadata.json").write_text(json.dumps(meta))
+    with pytest.raises(v.VerificationError, match="incompatible"):
+        r.load_joined(results, verification)
+
+
 @pytest.mark.parametrize("change", ["incomplete", "safety_aborted", "missing", "duplicate", "wrong_run", "bad_pass"])
 def test_reject_untrustworthy_verification(benchmark_run, tmp_path, monkeypatch, change):
     results, _, _, _ = benchmark_run

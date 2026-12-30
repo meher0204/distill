@@ -54,7 +54,7 @@ def exclusion_reason(measurement, check):
 
 
 def load_joined(results: Path, verification: Path):
-    meta, state, cases, expected, measurements = v.load_benchmark(results)
+    meta, state, cases, expected, measurements = v.load_benchmark_for_report(results)
     vs = v.read_json(verification / "verification_state.json")
     if (vs.get("schema_version") != 1 or vs.get("run_id") != meta["run_id"]
             or vs.get("settings_fingerprint") != v.settings_hash(meta)

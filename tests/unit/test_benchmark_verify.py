@@ -75,6 +75,33 @@ def test_manifest_and_dataset_validation(benchmark_run):
         v.load_benchmark(results)
 
 
+def test_historical_version_is_never_used_for_execution(benchmark_run, tmp_path, monkeypatch):
+    results, _, meta, _ = benchmark_run
+    meta["distill_version"] = "0.1.0"
+    (results / "metadata.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(v, "__version__", "1.0.0")
+    inspect = Mock(side_effect=AssertionError("Docker must not be inspected"))
+    replay = Mock(side_effect=AssertionError("Docker must not be executed"))
+    monkeypatch.setattr(h, "inspect_image", inspect)
+    monkeypatch.setattr(v, "_replay", replay)
+    assert v.load_benchmark_for_report(results)[0]["distill_version"] == "0.1.0"
+    with pytest.raises(v.VerificationError, match="Incompatible"):
+        v.verify_run(results, tmp_path / "verification")
+    inspect.assert_not_called()
+    replay.assert_not_called()
+    assert not (tmp_path / "verification").exists()
+
+
+@pytest.mark.parametrize("version", ["2.0.0", "0.1", "0.1.0 ", "", None, True, [], {}])
+def test_report_loader_rejects_unsupported_versions(benchmark_run, monkeypatch, version):
+    results, _, meta, _ = benchmark_run
+    meta["distill_version"] = version
+    (results / "metadata.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(v, "__version__", "1.0.0")
+    with pytest.raises(v.VerificationError, match="Incompatible"):
+        v.load_benchmark_for_report(results)
+
+
 def test_missing_artifacts_and_duplicate_rows(benchmark_run, tmp_path, monkeypatch):
     results, root, _, _ = benchmark_run
     (root / "R01-1" / "A" / "reduced.txt").unlink()
