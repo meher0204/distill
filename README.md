@@ -1,145 +1,159 @@
 # Distill
 
-Distill is an experimental tool for reducing Bash command histories into smaller sequences that still pass a verification command supplied by the user. Replay and candidate verification run in isolated Docker containers.
+Distill reduces Bash command histories by testing smaller sequences in disposable Docker containers against a user-supplied verification command.
 
-## Docker replay prototype and Week 2 cache
+A recorded setup session often contains retries, exploratory commands and incidental steps. Distill helps identify a smaller sequence that still satisfies a check you choose. It is useful for preparing reproducible examples, investigating build steps and simplifying setup instructions.
 
-The first prototype runs a plain-text command file and a verification command inside a fresh, disposable Docker container. It does not reduce the history yet. The verification command is the experiment's oracle: an exit code of `0` means the replay passed. The oracle runs in a clean privileged-mode Bash child, which ignores imported functions, startup files, traps, and shell options while inheriting the replay's current directory and exported variables.
+## Example
 
-### Requirements
+An original history might contain
 
-- Python 3.10 or newer
-- Docker installed and running
-- A Debian or Ubuntu Docker image (the default is `debian:bookworm-slim`)
-
-### Install
-
-From the repository root, create and activate a virtual environment, then install Distill:
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e .
-```
-
-### Try a replay
-
-Create a command file with one Bash command per line. For example, `history.txt`:
-
-```text
+~~~bash
+echo "Starting setup"
 mkdir -p /tmp/example
 printf 'hello\n' > /tmp/example/message.txt
-```
+echo "Setup finished"
+~~~
 
-Run a verification command that checks the result:
+With the oracle `test "$(cat /tmp/example/message.txt)" = hello`, an illustrative reduced history is
 
-```sh
-distill replay --history history.txt --verify 'test "$(cat /tmp/example/message.txt)" = hello'
-```
+~~~bash
+mkdir -p /tmp/example
+printf 'hello\n' > /tmp/example/message.txt
+~~~
 
-Distill displays the image, network setting, command count, and verification command, then asks you to type `RUN` before it starts Docker. In automated use, pass `--yes` to provide explicit confirmation:
+A completed reduction is **1-minimal** under the supplied check and execution conditions. Removing any one retained command fails verification. This does not establish the globally shortest history.
 
-```sh
-distill replay --history history.txt --verify "test -f /tmp/example/message.txt" --yes
-```
+## Features
 
-Each Docker execution creates a new named container and removes it when finished. This gives every experiment a fresh filesystem and Bash process state. Cleanup has a separate 10-second grace period; a failed or unconfirmed removal makes the replay fail. The timeout bounds replay, and after a timeout Distill stops its Docker client process group and requests forced container removal. The image is resolved to an immutable local image ID before cache lookup and replay.
+- Replay and minimize histories in disposable Debian or Ubuntu Docker containers.
+- Group recognized shell-state dependencies during delta debugging, then check individual deletions.
+- Reuse eligible exact results in a local SQLite cache for offline experiments.
+- Inspect candidate decisions and original line numbers in an optional JSON report.
+- Bound execution time, container resources and captured output.
 
-Container output streams into the experiment log instead of being buffered in host memory. By default, combined output is limited to 10 MiB and the complete log to 12 MiB. Change these limits with `--max-output-bytes` and `--max-log-bytes`:
+## Requirements and installation
 
-```sh
-distill replay --history history.txt --verify "make test" --max-output-bytes 2097152 --max-log-bytes 4194304
-```
+Use Python 3.10 or newer and a running Docker Engine or Docker Desktop. From the repository root,
 
-The default container user is non-root (`65534:65534`) and all Linux capabilities are dropped. Use `--container-user 0:0` for histories that install system packages; this restores a limited capability set needed by common package operations. The container remains unprivileged and has no host mounts.
+~~~sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -e .
+~~~
 
-The default Debian image can also be changed to an Ubuntu image, for example:
+## Quickstart
 
-```sh
-distill replay --history history.txt --verify "test -f /tmp/example/message.txt" --image ubuntu:24.04
-```
+Prepare the image and create a history with one complete Bash command per physical line. The image pull runs through Docker and requires network access. The example uses a new temporary directory to avoid overwriting local files.
 
-The default experiment timeout is 300 seconds. Set it with `--timeout` (seconds). Network access is enabled by default for package installation and can be disabled with `--network disabled`:
+~~~sh
+docker pull debian:bookworm-slim
+cd "$(mktemp -d)"
+cat > history.txt <<'HISTORY'
+echo "Starting setup"
+mkdir -p /tmp/example
+printf 'hello\n' > /tmp/example/message.txt
+echo "Setup finished"
+HISTORY
+~~~
 
-```sh
-distill replay --history history.txt --verify "make test" --timeout 600 --network disabled
-```
+Choose new output and report paths. Distill refuses to overwrite existing destinations. The offline run requires the image to be available locally.
 
-Logs are saved under `.distill/logs/` in the current directory. They include the command history, verification command, container settings, combined output, and final result. Treat logs as sensitive if your commands or their output contain secrets.
+~~~sh
+distill minimize \
+  --history history.txt \
+  --verify 'test "$(cat /tmp/example/message.txt)" = hello' \
+  --output reduced-history.txt \
+  --report minimize-report.json \
+  --network disabled
+~~~
 
-### Week 2: offline exact-result cache
+Type `RUN` when prompted. For an explicitly approved noninteractive invocation, add `--yes`. After a successful reduction, inspect the files
 
-For network-disabled runs, Distill can reuse an exact prior result. The default SQLite database is `.distill/cache.sqlite3`; its directory is created with mode `0700` and the database with mode `0600`. The database is on the host and is never mounted into the experiment container. Network-enabled runs always skip cache reads and writes by default because external package sources and services can change.
+~~~sh
+cat reduced-history.txt
+python3 -m json.tool minimize-report.json
+~~~
 
-The key fingerprints the full command sequence, exact verification command, immutable image ID and platform, network mode, container user, working directory, environment, resource limits, timeout, output/log limits, security profile, and runner version. Environment values are canonicalized so their ordering does not change the key. Chained SHA-256 hashes are also recorded for each command prefix; these identify equivalent prefixes but do not restore container state or independently prove that a shorter sequence passes.
+If the baseline fails or reduction is incomplete, no reduced history or report is published. If publishing the optional report fails after the history is published, the history remains and the CLI reports the partial publication.
 
-Only completed, verified runs with confirmed container cleanup can be stored. Offline oracle failures can be cached as `FAIL` with their nonzero exit code; incomplete runs, timeouts, output-limit stops, Docker errors, or uncertain cleanup are never cached. Cache hits are explicitly labeled `CACHED PASS` or `CACHED FAIL` and get their own log entry. A cache hit means the exact configuration previously completed with that result; it does not rerun the oracle.
+## CLI reference
 
-Disable cache use for a replay with `--cache disabled`, or clear all entries with:
+| Command | Purpose |
+|---|---|
+| `distill replay` | Execute a history and verify it |
+| `distill minimize` | Reduce a passing history and publish the result |
+| `distill cache clear` | Clear the selected SQLite result cache |
 
-```sh
+Replay and minimize require `--history` and `--verify`. Minimize also requires `--output` and accepts `--report` and `--max-experiments` (default 1000 candidate calls, excluding the fresh baseline).
+
+| Shared option | Default |
+|---|---|
+| `--image` | `debian:bookworm-slim` |
+| `--timeout` | 300 seconds per replay |
+| `--network` | `enabled` |
+| `--container-user` | `65534:65534` |
+| `--cache` | `enabled`, for eligible offline results |
+| `--cache-path` | `.distill/cache.sqlite3` |
+| `--log-dir` | `.distill/logs` |
+| `--max-output-bytes` | 10 MiB |
+| `--max-log-bytes` | 12 MiB |
+| `--yes` | Off |
+
+~~~sh
+distill replay --history history.txt --verify 'test -f /tmp/example/message.txt' --network disabled
 distill cache clear
-```
+distill minimize --help
+distill replay --help
+~~~
 
-Use `--cache-path PATH` on either `replay` or `cache clear` to select another SQLite file. Changing the image contents changes the resolved image ID and invalidates the matching entry. Distill does not automatically refresh an already-present mutable image tag; pull/update the image yourself before running if you want the tag to resolve to newer contents. SQLite is a local convenience cache, not tamper-proof evidence: a person able to modify the cache database can alter its contents. Clear it when you do not trust its provenance.
+## How it works
 
-Docker image commit was evaluated as a feasibility spike only. Its integration test checks whether a filesystem marker survives commit and restore; it does not test preservation of a live Bash session's current directory, exported variables, traps, or other process state. Snapshot reuse is not used during ordinary replay or cache lookup.
+Distill first verifies the full history in a fresh container. It uses delta debugging to test smaller histories, grouping recognized shell-state dependencies during the main search. A final individual-record deletion sweep checks every retained command. Candidates pass only when verification and cleanup are confirmed; incomplete experiments stop reduction.
 
-### Safety and current limits
+The analyzer recognizes bounded forms of directory changes, assignments, exports, unsets and virtual-environment activation. It can mark ambiguous syntax opaque and does not fully interpret Bash. Offline exact-result caching uses the history, oracle and experiment configuration; network-enabled runs bypass the persistent cache. The baseline is always fresh.
 
-- Experiment commands run inside Docker, never directly on the host. Distill does not use privileged containers, host directory mounts, or the Docker socket.
-- The container has memory, CPU, and process-count limits, drops Linux capabilities, and defaults to a non-root user. The optional root container user retains only a small capability allowlist for package installation.
-- Container output is streamed to a size-limited log. Reaching either configured limit stops the experiment and reports failure.
-- Cleanup is bounded by a 10-second grace period. Distill reports failure if Docker does not confirm container removal.
-- Network access is enabled by default and is configurable with `--network enabled|disabled`. Enabled network access means commands can contact external services; those services and package sources can change between runs.
-- Docker reduces host exposure but should not be treated as a perfect security boundary. Use only histories you are willing to execute in an isolated container.
-- Input is plain text with one command per line. Bash multiline constructs are not supported as history entries.
-- History runs in one Bash session. The oracle runs in a clean child Bash process and inherits the current directory and exported variables; shell functions, aliases, and other shell-local state do not carry over.
-- `distill minimize` reduces a history with delta debugging. Container snapshot reuse, `strace` dependency detection, and generated scripts and Dockerfiles remain out of scope.
+See [architecture](docs/architecture.md) for the lifecycle, classification, cache and publication details.
 
-### Minimize a history
+## Published benchmark
 
-`distill minimize` first replays the complete original history in a fresh Docker container with the cache disabled. It proceeds only when the supplied oracle passes and container cleanup is confirmed. Every candidate is run or retrieved through the existing Docker experiment runner and is classified using the oracle's exit code and cleanup/verification status. Eligible offline candidates can use the exact-result cache; network-enabled candidates bypass it. The default limit is 1,000 candidate runner calls, including cache hits and excluding the mandatory fresh baseline.
+The [benchmark artifacts](benchmarks/results/v1.0.0/) record 15 synthetic fixtures over 3 repetitions, with 135 configuration records. They contain 126 independently verified 1-minimal results, 6 expected timeouts and 3 intentional skips. All 405 independent deletion checks were verified oracle failures.
 
-```sh
-distill minimize --history history.txt --verify "make test" --output reduced-history.txt
-```
+| Measure | Recorded result |
+|---|---:|
+| Median command reduction | 62.3529% |
+| Aggregate command reduction | 63.7097% |
+| Median paired warm vs disabled speedup | 4.88995× |
+| Median paired warm vs cold speedup | 4.80520× |
+| Warm candidate cache hits | 636/636 |
+| Fresh warm candidate attempts | 0 |
+| Byte-identical matched groups | 42/42 |
+| Executed configurations with confirmed cleanup | 132/132 |
 
-Execution requires the same explicit `--yes` confirmation or interactive `RUN` confirmation as replay. The command publishes output only after reduction completes and the final single-record deletion sweep establishes 1-minimality. It refuses to overwrite the input or an existing destination. A result is 1-minimal when removing any one retained command record fails the oracle; this does not prove that the history is globally shortest.
+Warm runs still perform mandatory fresh baselines and therefore use Docker. These synthetic measurements do not predict performance for every workload or isolate the effect of shell-state grouping.
 
-Minimization always prints a concise diagnostic summary with candidate callback, cache-hit, memo-reuse, verified-pass, verified-oracle-failure, and inconclusive counts. Add `--report minimize-report.json` to write a deterministic JSON trace of candidate phases, original physical line numbers, proposed removals, outcomes, and relevant dependency-group reasons. The report does not contain command text or captured output, and—like the reduced history—is published only after complete 1-minimality is established. Neither artifact is written for an incomplete or experiment-limited reduction. The report path must be new and must differ from both the input and reduced-history paths.
+The benchmark recorded commit `a650fe881821af1d2dd12252d3b649e38c94195e`, Distill 0.1.0 and a clean working tree on macOS ARM64, Python 3.13.0, Docker 29.4.3 and `debian:bookworm-slim` on Linux ARM64. The [benchmark guide](benchmarks/README.md) explains the methodology and reproduction.
 
-#### Shell-state dependency groups
+## Security and limitations
 
-Before reduction, Distill performs bounded, static analysis of the original history. It recognizes common simple forms of:
+- Histories and oracles execute inside Docker, with no host directory mounts or Docker socket. Docker is not a perfect security boundary.
+- Containers default to a non-root user, dropped capabilities, no-new-privileges and CPU, memory and process limits. Choosing `0:0` restores a limited capability set for package installation.
+- Networking is enabled by default. Disable it for offline work; enabled networking can contact external services and makes results less reproducible.
+- Logs can contain full histories, verification commands and output. Keep `.distill/` private. Cache contents can be changed by anyone with database access.
+- Histories require one complete command per physical line. Detected multiline constructs are rejected. Shell-state analysis is static and bounded, and opaque commands can have unknown effects.
+- Results depend on a sufficiently deterministic oracle and environment. Time, randomness and external services can change outcomes.
+- Cleanup can be uncertain after interruption, daemon failure or forced termination. Stop and inspect the reported state before retrying. Never assume a stopped CLI proves container removal.
+- Output and report publication are individually exclusive and atomic, but do not form a single transaction. Path-based private directory creation has risks under hostile writable parents.
 
-- `cd`, `pushd`, and `popd`, including relative directory changes and tracked `PWD`/`OLDPWD` use.
-- Simple variable assignments, `export`, `unset`, and visible `$NAME` or `${NAME...}` references.
-- `HOME` for bare `cd` and `CDPATH` for relative or potentially relative `cd` targets.
-- Conventional virtual-environment activation paths such as `source .venv/bin/activate`, their tracked environment variables, related `python`/`pip` commands, and `deactivate`.
+## Testing
 
-Records connected by these recognized dependencies are merged into deterministic reduction groups. During the main delta-debugging stage, a group is removed as a whole, so for example a recognized directory change and a later relative-path command are not initially tested as separate removals. Records with no recognized dependency remain individual reduction units. The final sweep then tests each retained command record individually, including records that belonged to a group. If an individual deletion still passes, Distill removes it and restarts the sweep. This allows safe simplification inside groups and is required before claiming 1-minimality.
+Install pytest in the virtual environment, then run the suites from the repository root
 
-The analyzer is deliberately bounded and is not a general Bash parser. It is static: it never executes history commands, expands variables, or reads sourced files. History and oracle commands execute only inside Docker, never on the host. Ambiguous or unsupported constructs (for example arbitrary sourced scripts, `eval`, unsupported directory-stack options, compound syntax, and special parameter references such as `$?`) are marked opaque because the analyzer cannot safely determine all of their effects. Opaque does not mean fully analyzed, and unknown effects are not inferred; marking a record opaque also does not discard dependencies the analyzer explicitly recognizes. For example, a dynamic `cd` target can remain opaque while its visible variable references, relevant `HOME` or `CDPATH` state, and directory context are still linked. Opaque records still go through ordinary candidate verification and may be removed if the oracle passes. Multiline shell syntax is unsupported: histories must contain one complete command per physical line, and detected here-documents, continuations, and other unsupported multiline forms are rejected.
+~~~sh
+python3 -m pip install pytest
+python3 -m pytest tests/unit -q
+python3 -m pytest tests/integration -q
+python3 -m pytest -q
+~~~
 
-Dependency grouping is a search aid, not proof that the analyzer understands every shell effect. Distill relies on verification being deterministic for a fixed candidate and experiment configuration. Network services, time, randomness, and other external inputs can make outcomes vary; in that case a 1-minimality result may not be reproducible. The final claim is based on completed verified outcomes (including eligible exact cache results), not on a proof that every possible execution behaves identically.
-
-### Tests
-
-Run ordinary unit tests without Docker:
-
-```sh
-PYTHONPATH=src python -m unittest discover -s tests/unit -v
-```
-
-Run Docker integration tests separately (Docker Engine must be available):
-
-```sh
-PYTHONPATH=src python -m unittest discover -s tests/integration -v
-```
-
-Run the full suite, including the Docker tests when available:
-
-```sh
-PYTHONPATH=src python -m unittest discover -s tests -v
-```
+Docker integration tests require a running engine and may be skipped when it is unavailable. The reported verification run passed 392 unit tests and 27 Docker integration tests.
